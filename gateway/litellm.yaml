@@ -1,0 +1,18 @@
+model_list:
+  - model_name: qwen
+    litellm_params:
+      model: hosted_vllm/qwen
+      api_base: http://pc-gpu:8000/v1
+      api_key: os.environ/VLLM_API_KEY
+
+router_settings:
+  num_retries: 0
+  disable_cooldowns: true
+
+litellm_settings:
+  telemetry: false
+  callbacks:
+    - portable_cluster_down.callback
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

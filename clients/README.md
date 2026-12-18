@@ -1,0 +1,40 @@
+# Portable Cluster clients
+
+The local LiteLLM gateway serves `qwen` at `http://127.0.0.1:4000`. In Bash or Zsh, load the client key from your Portable Cluster env file.
+
+```sh
+LITELLM_MASTER_KEY="$(. "$HOME/.config/portable-cluster/env" && printf '%s' "${LITELLM_MASTER_KEY:?}")" &&
+  export LITELLM_MASTER_KEY
+```
+
+## OpenCode
+
+Use [opencode.json](opencode.json) from the repo root with `OPENCODE_CONFIG="$PWD/clients/opencode.json" opencode --model portable-cluster/qwen`. For regular use, merge its settings into `~/.config/opencode/opencode.json` or into the target project's `opencode.json`. The snippet uses the provider format accepted by OpenCode 1.19.6.
+
+With LiteLLM and the GPU already running, run `scripts/e2e-opencode.sh` from the repo root. It starts three independent OpenCode Plan sessions in parallel. Each reads a different file in this repo and returns a summary. The script prints the log directory and exits unsuccessfully if any session fails its read or response check.
+
+Run `tests/test_clients.sh` to parse the snippets and check Bash syntax. It uses the macOS Ruby YAML parser and jq. If port 4000 responds, the test also sends one OpenCode prompt through LiteLLM.
+
+## Zed
+
+Merge [zed-settings.json](zed-settings.json) into `~/.config/zed/settings.json` and select **Qwen** under **portable-cluster** in the Agent Panel. In Zed's provider settings, enter the value of `LITELLM_MASTER_KEY` for that provider. Zed can also read it from `PORTABLE_CLUSTER_API_KEY` when that variable is set in the Zed process environment. [Zed API access](https://zed.dev/docs/ai/use-api-access)
+
+## Continue
+
+Copy [continue-config.yaml](continue-config.yaml) to `~/.continue/config.yaml`, or append its Qwen entry to your existing `models` list. Start the editor with `LITELLM_MASTER_KEY` in its environment, or set `LITELLM_MASTER_KEY` in the private `~/.continue/.env` file. Reload the config and select **Qwen**. [Continue config reference](https://docs.continue.dev/reference)
+
+## Aider
+
+Place [.aider.conf.yml](.aider.conf.yml) in your home or project directory, or pass its location with `--config`. From the project you want to edit, run the following with the path to the snippet. [Aider OpenAI-compatible setup](https://aider.chat/docs/llms/openai-compat.html)
+
+```sh
+OPENAI_API_KEY="$LITELLM_MASTER_KEY" aider --config /path/to/portable-cluster/clients/.aider.conf.yml
+```
+
+## Claude Code and Anthropic-compatible clients
+
+Leave [claude-code.sh](claude-code.sh) in `clients/` and invoke it with its full path from the project you want to open. It sets `ANTHROPIC_BASE_URL` to the gateway root so Claude Code can append `/v1/messages`, sets the model to `qwen`, and maps `LITELLM_MASTER_KEY` to the bearer token in `ANTHROPIC_AUTH_TOKEN`. Use the same variables for other Anthropic-compatible clients that support them. [Claude Code gateway setup](https://code.claude.com/docs/en/llm-gateway-connect)
+
+```sh
+/path/to/portable-cluster/clients/claude-code.sh
+```

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "portable-cluster": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Portable Cluster",
+      "options": {
+        "baseURL": "http://127.0.0.1:4000/v1",
+        "apiKey": "{env:LITELLM_MASTER_KEY}"
+      },
+      "models": {
+        "qwen": {
+          "name": "Qwen",
+          "tool_call": true,
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          }
+        }
+      }
+    }
+  },
+  "model": "portable-cluster/qwen",
+  "small_model": "portable-cluster/qwen"
+}

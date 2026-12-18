@@ -1,0 +1,17 @@
+{
+  "tagOwners": {
+    "tag:portable-cluster": ["autogroup:admin"],
+  },
+  "hosts": {
+    // Replace the documentation IP with the Mac's output from tailscale ip -4.
+    "portable-cluster-mac": "192.0.2.1",
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["portable-cluster-mac"],
+      "dst": ["tag:portable-cluster:8000"],
+      "proto": "tcp",
+    },
+  ],
+}

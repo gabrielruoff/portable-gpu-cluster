@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.portable-cluster.litellm</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>@LITELLM@</string>
+        <string>--config</string>
+        <string>@CONFIG@</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
+        <string>--port</string>
+        <string>4000</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>LITELLM_LOCAL_MODEL_COST_MAP</key>
+        <string>True</string>
+        <key>DISABLE_ADMIN_UI</key>
+        <string>True</string>
+        <key>PYTHONPATH</key>
+        <string>@HOOK_DIR@</string>
+        <key>PYTHONDONTWRITEBYTECODE</key>
+        <string>1</string>
+        <key>VLLM_API_KEY</key>
+        <string>@VLLM_API_KEY@</string>
+        <key>LITELLM_MASTER_KEY</key>
+        <string>@LITELLM_MASTER_KEY@</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,17 @@
+{
+  "language_models": {
+    "openai_compatible": {
+      "portable-cluster": {
+        "api_url": "http://127.0.0.1:4000/v1",
+        "available_models": [
+          {
+            "name": "qwen",
+            "display_name": "Qwen",
+            "max_tokens": 32768,
+            "max_output_tokens": 4096
+          }
+        ]
+      }
+    }
+  }
+}

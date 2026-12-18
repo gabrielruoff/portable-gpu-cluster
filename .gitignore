@@ -1,0 +1,21 @@
+# secrets (real values live in ~/.config/portable-cluster/env)
+.env
+*.env.local
+env
+!env.example
+
+# local state / output
+*.log
+ledger.json
+bench-results/
+.sky/
+
+# python / tooling
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,67 @@
+# portable-cluster
+
+Run a Qwen coding model on a single cloud GPU and use it from coding agents on your Mac. SkyPilot tries RunPod, AWS, and GCP in that order for spot capacity, then tries on-demand in the same order. A local LiteLLM gateway serves the `qwen` model alias over the OpenAI and Anthropic APIs at `http://127.0.0.1:4000`. The gateway reaches vLLM at `http://pc-gpu:8000/v1` over Tailscale. The cluster has no public inference port.
+
+## Prerequisites
+
+- A Mac with the `tailscale` CLI, connected to a tailnet with MagicDNS enabled.
+- Bash, `curl`, `jq`, SkyPilot with provider support, and either `uv` or `pipx` to install LiteLLM.
+- Existing AWS and GCP CLI credentials for those providers, plus a RunPod API key to use RunPod.
+
+## One-time setup
+
+1. Have a tailnet administrator merge [tailscale/acl-snippet.hujson](tailscale/acl-snippet.hujson) into the tailnet policy. Replace the example IP with your Mac's `tailscale ip -4` output and check existing rules for broader access to `tag:portable-cluster`. The snippet allows the Mac to reach that tag on TCP port 8000. Generate a reusable, ephemeral auth key tagged `tag:portable-cluster` so successive GPU nodes can join as `pc-gpu`. If your tailnet requires device approval, use a pre-approved key.
+2. From the repository root, copy the secrets template into your user config directory.
+
+   ```sh
+   mkdir -p "$HOME/.config/portable-cluster"
+   (umask 077 && cp -n env.example "$HOME/.config/portable-cluster/env")
+   chmod 600 "$HOME/.config/portable-cluster/env"
+   ```
+
+   Fill in `~/.config/portable-cluster/env` with one shell-compatible `KEY=VALUE` assignment per line. Run `openssl rand -hex 32` twice for distinct `VLLM_API_KEY` and `LITELLM_MASTER_KEY` values, and prefix the LiteLLM key with `sk-`. Set `TS_AUTHKEY` to the Tailscale key and `HF_TOKEN` to a Hugging Face token for model downloads. Keep the real values out of the repository.
+3. For RunPod, install SkyPilot with `uv tool install --python 3.12 'skypilot[runpod,aws,gcp]'`, run `uvx --from runpod runpod config`, and enter your RunPod API key. SkyPilot reads the credentials from `~/.runpod/config.toml`. For GCP, run `sky check gcp` once yourself to enable GCP in SkyPilot. This command can enable Google Cloud APIs.
+4. Run `./scripts/check-prereqs.sh` to check the secrets file, RunPod and AWS credentials, AWS and GCP GPU quotas, and Tailscale connectivity. Set `AWS_REGION` to check a different AWS region. AWS currently has a 0 vCPU G/P quota and needs a quota increase in the target region before it can launch GPU instances. The script reports results and prints manual setup instructions.
+5. Run `./gateway/install.sh` as your Mac user. It installs LiteLLM and loads the `com.portable-cluster.litellm` launch agent. The service reads its configuration from this checkout. Rerun the installer if you move the checkout or change either API key.
+
+## Daily use
+
+Run these commands from the repository root. `pc up` provisions billable GPU capacity.
+
+| Command | What it does |
+| --- | --- |
+| `./pc up` | Starts the default profile and waits for vLLM to become ready. |
+| `./pc up qwen36-27b` | Starts a session with the specified profile. |
+| `./pc status` | Shows cluster state, profile, uptime, and estimated spend. |
+| `./pc logs` | Streams the SkyPilot job logs. |
+| `./pc down` | Logs the node out of Tailscale and tears down the cluster. |
+
+To change models, run `./pc down` before starting the new profile. Manual teardown and normal job exit log the node out of Tailscale, freeing `pc-gpu` for the next launch.
+
+| Profile | Hugging Face model | GPU | Context limit |
+| --- | --- | --- | --- |
+| `coder-next` (default) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 65,536 tokens |
+| `qwen36-27b` | `Qwen/Qwen3.6-27B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
+| `qwen36-35b-a3b` | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
+
+## Kill switches and budget
+
+- The watchdog ends the serving job after 15 minutes without queued, running, or newly completed vLLM requests. SkyPilot deletes the cluster after about one minute of cluster idleness. An open SSH session can delay autodown.
+- The watchdog and the vLLM timeout each end the job after eight hours so SkyPilot can delete the cluster. Where OS shutdown is available, setup schedules an eight-hour backstop for a hung setup. Serving startup moves that timer to 8 hours and 20 minutes from the start of the run, giving SkyPilot time to delete the cluster first.
+- `./pc up` refuses new launches when the estimated spend for cluster `pc` reaches $250 in the current UTC month. The estimate uses session times and profile rates from `~/.config/portable-cluster/ledger.json`. SkyPilot's cost report can record when it noticed the teardown, so `pc` clamps that stop time to the range from session start through eight hours plus one hour of slack. If a successful report has no matching stop time, `pc` uses the earlier of the current time and eight hours after session start. If `pc up` or `pc down` cannot read the cost report when closing a session, it refuses to record a stop time and asks you to retry. `pc down` performs teardown before this check. Provider charges can exceed $250 during a running session.
+
+## Client setup
+
+Clients use model `qwen` and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
+
+## Troubleshooting
+
+- **Cluster down.** If LiteLLM returns HTTP 503 with `cluster down, run pc up`, it cannot connect to vLLM. Check `./pc status`. Start a session with `./pc up` if the cluster is down, or check `./pc logs` if it is still starting. If the GPU is up, check the Mac's Tailscale connection and MagicDNS.
+- **Spot preemption.** In-flight requests are lost if the provider reclaims the GPU. Check `./pc status`. If the node is gone but SkyPilot still lists cluster `pc`, run `./pc down` before starting it again. Retry the interrupted agent request once the endpoint is ready.
+- **GPU quotas.** Check the provider and region diagnostics from the prerequisites script. AWS and GCP GPU quota increases can take days on new accounts. RunPod may have capacity while you wait.
+- **`pc-gpu` hostname collision.** Spot preemption can interrupt logout and leave an old `pc-gpu` entry. If the new node appears as `pc-gpu-1`, check the Tailscale Machines page. Wait for the offline ephemeral node to expire, or have a tailnet administrator remove the stale entry. Recreate the cluster if needed and check that the active node answers as `pc-gpu` before retrying.
+
+## Known risks
+
+- GPU prices and startup times are research estimates. Startup includes downloading model weights, and boot time and three-agent throughput still need a live measurement.
+- Three 128k-token contexts are tight for Coder-Next on a 96 GB GPU. The sizing estimate is about 64k–100k tokens per agent, and the default profile caps each request at 65,536 tokens.

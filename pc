@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+config="$HOME/.config/portable-cluster"
+ledger="$config/ledger.json"
+lock="$config/ledger.lock"
+budget=250
+max_runtime=28800
+
+die() { echo "pc: $*" >&2; exit 1; }
+usage() { die 'usage: pc up [profile] | pc down | pc status | pc logs'; }
+action=${1:-}
+case "$action" in
+    up) (( $# <= 2 )) || usage ;;
+    down|status|logs) (( $# == 1 )) || usage ;;
+    *) usage ;;
+esac
+
+if [[ -f $config/env ]]; then
+    # shellcheck source=/dev/null
+    source "$config/env"
+fi
+if [[ $action == logs ]]; then
+    exec sky logs pc
+fi
+
+read_ledger() {
+    if [[ ! -e $ledger ]]; then
+        data='{"sessions":[]}'
+        return
+    fi
+    data=$(jq -ecs '
+        def number: type == "number" and . >= 0;
+        select(length == 1) | .[0] |
+        select((.sessions | type) == "array" and
+          all(.sessions[]; (.start | number) and (.hourly | number) and
+              (.profile | type == "string") and
+              (.stop == null or (.stop | number) and .stop >= .start)) and
+          ([.sessions[] | select(.stop == null)] | length) <= 1)
+    ' "$ledger") || die "invalid ledger at $ledger"
+}
+
+write_ledger() {
+    jq "$@" <<< "$data" > "$lock/ledger" && mv -f "$lock/ledger" "$ledger"
+}
+
+record_session() {
+    # shellcheck disable=SC2016
+    write_ledger --arg profile "$profile" --argjson start "$started" \
+        --argjson stop "$1" --argjson hourly "$HOURLY_EST" \
+        '.sessions += [{start: $start, stop: $stop, profile: $profile, hourly: $hourly}]'
+}
+
+close_session() {
+    local start report stop
+    # shellcheck disable=SC2016
+    start=$(jq -r '.sessions[] | select(.stop == null) | .start' <<< "$data")
+    [[ -n $start ]] || return 0
+    # shellcheck disable=SC2016
+    if ! report=$(sky cost-report --days 0 -o json 2>/dev/null) ||
+        ! stop=$(jq -er --argjson start "$start" '
+            if type != "array" then error("unexpected cost report") else . end |
+            [.[] | select(.name == "pc") | .usage_intervals |
+             select(type == "array" and length > 0) |
+             {start: .[0][0], stop: .[-1][1]} |
+             select((.start | type) == "number" and .start >= ($start - 60) and
+                    (.stop | type) == "number")] |
+            min_by(.start) | .stop // "null"
+        ' <<< "$report" 2>/dev/null); then
+        if [[ $action == status ]]; then return 0; fi
+        die "could not read SkyPilot cost history, retry, or set .stop by hand in $ledger"
+    fi
+    # A late refresh can close history long after teardown. Allow one extra hour
+    # for provisioning, setup, and autodown beyond the runtime limit.
+    # shellcheck disable=SC2016
+    data=$(jq -c --argjson now "$(date +%s)" --argjson limit "$max_runtime" --argjson stop "$stop" '
+        .sessions |= map(if .stop == null then
+            .stop = (if $stop == null then [$now, (.start + $limit)] | min
+                     else ([([$stop, .start] | max), (.start + $limit + 3600)] | min) end)
+        else . end)
+    ' <<< "$data")
+    if [[ $action != status ]]; then write_ledger '.'; fi
+}
+
+cluster_state() {
+    local report
+    if report=$(sky status --refresh -o json pc 2>/dev/null) &&
+        jq -er 'if type == "array" then
+            ([.[] | select(.name == "pc") | (.status // "UNKNOWN")] | first // "DOWN")
+        else error("unexpected status report") end' <<< "$report" 2>/dev/null; then
+        return
+    fi
+    # Older SkyPilot versions only print a table.
+    report=$(sky status --refresh pc) || return
+    awk '
+        $1 == "pc" {
+            for (i = 2; i <= NF; i++)
+                if ($i ~ /^(UP|INIT|STOPPED)$/) { print $i; found = 1; exit }
+        }
+        /No existing clusters/ || /No clusters found/ || /Cluster\(s\) not found/ { absent = 1 }
+        END { if (!found) { if (absent) print "DOWN"; else exit 1 } }
+    ' <<< "$report"
+}
+
+spend() {
+    local month
+    now=$(date +%s)
+    month=$(date -u '+%Y-%m-01T00:00:00Z' | jq -R 'fromdateiso8601')
+    monthly=$(jq --argjson now "$now" --argjson month "$month" --argjson limit "$max_runtime" '
+        [.sessions[] | (.stop // ([($now), (.start + $limit)] | min)) as $end |
+         (([($end - ([.start, $month] | max)), 0] | max) / 3600 * .hourly)] | add // 0
+    ' <<< "$data")
+}
+
+if [[ $action == status ]]; then
+    read_ledger
+    state=$(cluster_state) || state=UNKNOWN
+    if [[ $state == DOWN || $state == STOPPED ]]; then close_session; fi
+    spend
+    IFS=$'\t' read -r profile uptime session < <(jq -r \
+        --argjson now "$now" --argjson limit "$max_runtime" --arg state "$state" '
+        (.sessions[-1] // {profile: "-", start: $now, stop: $now, hourly: 0}) |
+        (.stop // (if $state == "UP" or $state == "INIT" then $now
+                   else ([$now, (.start + $limit)] | min) end)) as $end |
+        ([($end - .start), 0] | max) as $duration |
+        [.profile, (if .stop == null and $state != "DOWN" and $state != "STOPPED"
+                    then $duration else 0 end), ($duration / 3600 * .hourly)] | @tsv
+    ' <<< "$data")
+    printf 'State: %s\nProfile: %s\nUptime: %dh %02dm %02ds\nSession: $%.2f\nMonth: $%.2f\n' \
+        "$state" "$profile" "$((uptime / 3600))" "$((uptime / 60 % 60))" "$((uptime % 60))" "$session" "$monthly"
+    exit
+fi
+
+mkdir -p "$config"
+pending=
+cleanup() {
+    local result=$? stop=null
+    if [[ -n $pending ]]; then
+        echo 'pc: launch did not become ready, requesting teardown' >&2
+        if sky down -y pc; then stop=$(date +%s); fi
+        record_session "$stop" || echo "pc: could not record launch attempt in $ledger" >&2
+    fi
+    if [[ -f $lock/ledger ]]; then rm -f -- "$lock/ledger"; fi
+    rmdir "$lock"
+    exit "$result"
+}
+take_lock() {
+    mkdir "$lock" 2>/dev/null || die "ledger lock unavailable at $lock; rmdir $lock if no pc command is running"
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+}
+
+if [[ $action == down ]]; then
+    if state=$(cluster_state) && [[ $state == UP || $state == INIT ]]; then
+        # Single-quoted so sudo is resolved on the node; RunPod's sudo is only a shell alias.
+        # shellcheck disable=SC2016
+        ssh -n -o BatchMode=yes -o ConnectTimeout=10 pc '$(command -v sudo) tailscale --socket ~/.portable-cluster/tailscaled.sock logout' || true
+    fi
+    sky down -y pc
+    take_lock
+    read_ledger
+    close_session
+    exit
+fi
+
+take_lock
+read_ledger
+state=$(cluster_state) || die 'could not determine cluster state'
+if [[ $state == DOWN || $state == STOPPED ]]; then close_session; fi
+spend
+if jq -en --argjson spend "$monthly" --argjson cap "$budget" '$spend >= $cap' >/dev/null; then
+    die "$(printf 'monthly budget reached ($%.2f of $%d)' "$monthly" "$budget")"
+fi
+[[ $state == DOWN ]] || die "cluster pc is $state, run pc down before launching"
+profile=${2-coder-next}
+[[ $profile =~ ^[a-z0-9][a-z0-9-]*$ && -f $root/profiles/$profile.env ]] || die "unknown profile: $profile"
+[[ -r $config/env ]] || die "missing $config/env"
+# shellcheck source=/dev/null
+source "$root/profiles/$profile.env"
+: "${GPUS:?}" "${MODEL_ID:?}" "${MAX_MODEL_LEN:?}" "${VLLM_API_KEY:?}" "${TS_AUTHKEY:?}"
+jq -en --argjson hourly "${HOURLY_EST:-null}" '$hourly | type == "number" and . > 0' >/dev/null ||
+    die 'profile HOURLY_EST must be a positive JSON number'
+export MODEL_ID MAX_MODEL_LEN VLLM_API_KEY TS_AUTHKEY
+export VLLM_EXTRA_ARGS=${VLLM_EXTRA_ARGS:-} HF_TOKEN=${HF_TOKEN:-}
+
+cd "$root"
+started=$(date +%s)
+pending=1
+sky launch -c pc -i 1 --down --detach-run --gpus "$GPUS" \
+    --env MODEL_ID --env MAX_MODEL_LEN --env VLLM_EXTRA_ARGS --env VLLM_API_KEY \
+    --env TS_AUTHKEY --env HF_TOKEN cluster.yaml -y
+deadline=$((SECONDS + 900))
+until curl -q -fsS --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; do
+    (( SECONDS < deadline )) || die 'timed out waiting for vLLM health'
+    sleep 2
+done
+record_session null
+pending=
+echo "pc: $profile ready at http://pc-gpu:8000/v1"
