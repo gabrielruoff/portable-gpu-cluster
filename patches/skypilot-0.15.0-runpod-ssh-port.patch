@@ -1,0 +1,23 @@
+--- a/sky/provision/runpod/utils.py
++++ b/sky/provision/runpod/utils.py
+@@ -134,7 +134,19 @@
+ 
+ def list_instances() -> Dict[str, Dict[str, Any]]:
+     """Lists instances associated with API key."""
+-    return {pod['id']: _parse_pod(pod) for pod in _list_pods()}
++    instances = {}
++    for pod in _list_pods():
++        info = _parse_pod(pod)
++        # portable-cluster patch: GET /pods omits SSH port details.
++        if (info['status'] == 'RUNNING' and 'ssh_port' not in info and
++                info['name'].endswith(('-head', '-worker'))):
++            try:
++                info = _parse_pod(runpod.rest_request(
++                    'GET', f'/pods/{runpod.path_segment(pod["id"])}'))
++            except Exception as e:  # pylint: disable=broad-except
++                logger.debug(f'GET /pods/{pod["id"]} failed: {e}')
++        instances[pod['id']] = info
++    return instances
+ 
+ 
+ def delete_pod_template(template_id: str) -> None:
