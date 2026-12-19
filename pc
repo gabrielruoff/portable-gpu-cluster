@@ -217,6 +217,11 @@ while :; do
 done
 record_session null
 pending=
+# OpenCode compacts against limit.context, so it must match what vLLM serves.
+jq --argjson len "$MAX_MODEL_LEN" '.provider["portable-cluster"].models.qwen.limit.context = $len' \
+    "$root/clients/opencode.json" > "$config/opencode.json.tmp" &&
+    mv -f "$config/opencode.json.tmp" "$config/opencode.json" ||
+    echo "pc: could not write $config/opencode.json" >&2
 for ((try = 0; try < 12; try++)); do
     if curl -q -fsS --noproxy pc-gpu --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; then
         echo "pc: $profile ready at http://pc-gpu:8000/v1"

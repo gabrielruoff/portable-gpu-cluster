@@ -8,8 +8,9 @@ export HOME="$tmp/home" TEST_DIR="$tmp"
 unset RUNPOD_API_KEY
 config="$HOME/.config/portable-cluster"
 ledger="$config/ledger.json"
-mkdir -p "$config" "$tmp/bin" "$tmp/repo/profiles"
+mkdir -p "$config" "$tmp/bin" "$tmp/repo/profiles" "$tmp/repo/clients"
 cp "$root/pc" "$tmp/repo/pc"
+cp "$root/clients/opencode.json" "$tmp/repo/clients/"
 touch "$tmp/repo/cluster.yaml"
 pc="$tmp/repo/pc"
 cat > "$config/env" <<'EOF'
@@ -158,6 +159,8 @@ jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[0].stop == $end and
     .sessions[-1] == {start:$now, stop:null, profile:"coder-next", hourly:10}
 ' "$ledger" >/dev/null
+jq -e '.provider["portable-cluster"].models.qwen.limit.context == 65536' "$config/opencode.json" >/dev/null ||
+    fail 'opencode.json context does not match MAX_MODEL_LEN'
 contains "$("$pc" logs)" 'stub logs'
 touch "$TEST_DIR/fail-ssh"
 "$pc" down
