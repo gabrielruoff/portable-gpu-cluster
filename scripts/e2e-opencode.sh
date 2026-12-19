@@ -4,6 +4,8 @@ set -euo pipefail
 : "${LITELLM_MASTER_KEY:?Export LITELLM_MASTER_KEY before running the live GPU test}"
 export LITELLM_MASTER_KEY
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+model=${1:-qwen}  # or qwen-plan
+[[ $model == qwen || $model == qwen-plan ]] || { echo "usage: $0 [qwen|qwen-plan]" >&2; exit 2; }
 command -v opencode >/dev/null
 command -v jq >/dev/null
 
@@ -22,7 +24,7 @@ trap 'kill "${pids[@]}" 2>/dev/null || true; exit 143' TERM
 for i in "${!files[@]}"; do
   agent="agent-$((i + 1))"
   XDG_CONFIG_HOME="$logs/config" XDG_DATA_HOME="$logs/$agent/data" XDG_STATE_HOME="$logs/$agent/state" \
-    opencode run --standalone --agent plan --format json --model portable-cluster/qwen \
+    opencode run --standalone --agent plan --format json --model "portable-cluster/$model" \
       "Use the read tool to read ${files[$i]}, then summarize its purpose in one sentence." \
       >"$logs/$agent.jsonl" 2>"$logs/$agent.stderr" &
   pids+=("$!")

@@ -36,10 +36,9 @@ export VLLM_API_KEY=sk-gateway-test-upstream
 export LITELLM_LOCAL_MODEL_COST_MAP=True
 export DISABLE_ADMIN_UI=True
 export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH=$test_dir
+export PYTHONPATH=$root/gateway
 export NO_PROXY=pc-gpu,127.0.0.1
 export no_proxy=$NO_PROXY
-"$root/gateway/install.sh" --write-hook > "$test_dir/portable_cluster_down.py"
 "$litellm" --config "$root/gateway/litellm.yaml" --host 127.0.0.1 --port 4000 \
     > "$test_dir/proxy.log" 2>&1 &
 pid=$!
@@ -60,23 +59,25 @@ if [[ "$ready" != true ]]; then
 fi
 
 check_error() {
-    local path=$1 stream=$2 status
-    shift 2
+    local path=$1 stream=$2 model=$3 status
+    shift 3
     status=$(request -o "$test_dir/response" -w '%{http_code}' \
         -H 'Content-Type: application/json' "$@" \
-        -d "{\"model\":\"qwen\",\"max_tokens\":8,\"stream\":$stream,\"messages\":[{\"role\":\"user\",\"content\":\"test\"}]}" \
+        -d "{\"model\":\"$model\",\"max_tokens\":8,\"stream\":$stream,\"messages\":[{\"role\":\"user\",\"content\":\"test\"}]}" \
         "$base/v1/$path")
     if [[ "$status" != 503 ]] || ! jq -e '.error.message | contains("cluster down, run pc up")' \
         "$test_dir/response" >/dev/null; then
-        printf '/v1/%s stream=%s returned HTTP %s\n' "$path" "$stream" "$status" >&2
+        printf '/v1/%s stream=%s model=%s returned HTTP %s\n' "$path" "$stream" "$model" "$status" >&2
         cat "$test_dir/response" >&2
         exit 1
     fi
-    printf '/v1/%s stream=%s HTTP %s — %s\n' "$path" "$stream" "$status" \
+    printf '/v1/%s stream=%s model=%s HTTP %s — %s\n' "$path" "$stream" "$model" "$status" \
         "$(jq -r .error.message "$test_dir/response")"
 }
 
-for stream in false true; do
-    check_error chat/completions "$stream" -H "Authorization: Bearer $LITELLM_MASTER_KEY"
-    check_error messages "$stream" -H "x-api-key: $LITELLM_MASTER_KEY" -H 'anthropic-version: 2023-06-01'
+for model in qwen qwen-plan; do
+    for stream in false true; do
+        check_error chat/completions "$stream" "$model" -H "Authorization: Bearer $LITELLM_MASTER_KEY"
+        check_error messages "$stream" "$model" -H "x-api-key: $LITELLM_MASTER_KEY" -H 'anthropic-version: 2023-06-01'
+    done
 done

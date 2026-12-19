@@ -16,6 +16,14 @@
             "context": 32768,
             "output": 4096
           }
+        },
+        "qwen-plan": {
+          "name": "Qwen Plan (deep thinking)",
+          "tool_call": true,
+          "limit": {
+            "context": 32768,
+            "output": 32768
+          }
         }
       }
     }

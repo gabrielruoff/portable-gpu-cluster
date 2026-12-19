@@ -24,7 +24,7 @@ Run a Qwen coding model on a single cloud GPU and use it from coding agents on y
    Fill in `~/.config/portable-cluster/env` with one shell-compatible `KEY=VALUE` assignment per line. Run `openssl rand -hex 32` twice for distinct `VLLM_API_KEY` and `LITELLM_MASTER_KEY` values, and prefix the LiteLLM key with `sk-`. Set `TS_AUTHKEY` to the Tailscale key and `HF_TOKEN` to a Hugging Face token for model downloads. Keep the real values out of the repository.
 3. For RunPod, install SkyPilot with `uv tool install --python 3.12 'skypilot[runpod,aws,gcp]' --with 'botocore[crt]'` (AWS needs `botocore[crt]`), then create `~/.runpod/config.toml` (mode 600) containing `[default]` and `api_key = "<your RunPod API key>"`, and confirm with `sky check runpod`. SkyPilot 0.15.0 never sees RunPod pods as ready (its pod list lacks the SSH port), so apply `patches/skypilot-0.15.0-runpod-ssh-port.patch` to the installed package: `patch -N -d "$(dirname "$(readlink -f ~/.local/bin/sky)")/../lib/python3.12/site-packages" -p1 < patches/skypilot-0.15.0-runpod-ssh-port.patch`, then `sky api stop && sky api start`. Reapply after any SkyPilot reinstall or upgrade. For GCP, run `sky check gcp` once yourself to enable GCP in SkyPilot. This command can enable Google Cloud APIs.
 4. Run `./scripts/check-prereqs.sh` to check the secrets file, RunPod and AWS credentials, AWS and GCP GPU quotas, and Tailscale connectivity. Set `AWS_REGION` to check a different AWS region. AWS currently has a 0 vCPU G/P quota and needs a quota increase in the target region before it can launch GPU instances. The script reports results and prints manual setup instructions.
-5. Run `./gateway/install.sh` as your Mac user. It installs LiteLLM and loads the `com.portable-cluster.litellm` launch agent. The service reads its configuration from this checkout. Rerun the installer if you move the checkout or change either API key.
+5. Run `./gateway/install.sh` as your Mac user. It installs LiteLLM and loads the `com.portable-cluster.litellm` launch agent. The service reads its configuration and its `portable_cluster_down.py` hook from this checkout. Rerun the installer if you move the checkout or change either API key, and once after pulling the change that moved the hook into the checkout (older installs load a stale copy from `~/.config/portable-cluster`).
 
 ## Daily use
 
@@ -45,6 +45,8 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 | `coder-next` (default) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 65,536 tokens |
 | `qwen36-27b` | `Qwen/Qwen3.6-27B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
 | `qwen36-35b-a3b` | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
+| `qwen38-27b` | `Qwen/Qwen3.8-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
+| `h200-qwen38-27b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
 
 ## Kill switches and budget
 
@@ -54,7 +56,7 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 
 ## Client setup
 
-Clients use model `qwen` and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
+Clients use model `qwen` (or `qwen-plan` for planning: the same served model with `reasoning_effort` `xhigh` instead of `low`, which only Qwen3.8 profiles act on) and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
 
 ## Troubleshooting
 
@@ -66,4 +68,5 @@ Clients use model `qwen` and authenticate with `LITELLM_MASTER_KEY`. The local g
 ## Known risks
 
 - Measured on 2026-12-18 (RunPod CA, RTX PRO 6000 Blackwell, on-demand $2.49/h, coder-next): 11–15 minutes from `pc up` to a healthy endpoint (vLLM install, 80 GB download, ~2 min engine warm-up and compile), and the first request after boot can take ~40 s; three concurrent 600-token completions in 6.6 s, about 270 tok/s aggregate and 90 tok/s per agent; KV cache 99k tokens, 5.8 requests at the full 65,536 context. Tool calls parse with `qwen3_coder`. `HOURLY_EST` stays at the conservative $4.50, so the ledger over-counts RunPod spend.
+- Measured on 2026-12-19 (RunPod CA, RTX PRO 6000, `qwen38-27b` with MTP): 16 minutes from `pc up` to healthy; KV cache 209,600 tokens. MTP accepts about 70% of draft tokens. With short prompts, 84 tok/s per agent across three agents; with 65k-token prompts, 38 tok/s for one agent and 29 per agent for three. With 58k-token prompts, Coder-Next on the same card measured 132 tok/s for one agent and 65 per agent for three, so `coder-next` stays the default. One MTP draft token instead of three was slower everywhere. `h200-qwen38-27b` (MTP, Triton GDN kernel) measured 119 and 81 tok/s with the same prompts, at about twice the price.
 - Three 128k-token contexts are tight for Coder-Next on a 96 GB GPU. The sizing estimate is about 64k–100k tokens per agent, and the default profile caps each request at 65,536 tokens.

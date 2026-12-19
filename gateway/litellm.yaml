@@ -1,5 +1,11 @@
+# reasoning_effort per alias (qwen low, qwen-plan xhigh) is set in portable_cluster_down.py.
 model_list:
   - model_name: qwen
+    litellm_params:
+      model: hosted_vllm/qwen
+      api_base: http://pc-gpu:8000/v1
+      api_key: os.environ/VLLM_API_KEY
+  - model_name: qwen-plan
     litellm_params:
       model: hosted_vllm/qwen
       api_base: http://pc-gpu:8000/v1
