@@ -48,7 +48,7 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 
 ## Kill switches and budget
 
-- The watchdog ends the serving job after 15 minutes without queued, running, or newly completed vLLM requests. SkyPilot deletes the cluster after about one minute of cluster idleness. An open SSH session can delay autodown.
+- The watchdog ends the serving job after 30 minutes without queued, running, or newly completed vLLM requests. SkyPilot deletes the cluster after about one minute of cluster idleness. An open SSH session can delay autodown.
 - The watchdog and the vLLM timeout each end the job after eight hours so SkyPilot can delete the cluster. Where OS shutdown is available, setup schedules an eight-hour backstop for a hung setup. Serving startup moves that timer to 8 hours and 20 minutes from the start of the run, giving SkyPilot time to delete the cluster first.
 - `./pc up` refuses new launches when the estimated spend for cluster `pc` reaches $250 in the current UTC month. The estimate uses session times and profile rates from `~/.config/portable-cluster/ledger.json`. SkyPilot's cost report can record when it noticed the teardown, so `pc` clamps that stop time to the range from session start through eight hours plus one hour of slack. If a successful report has no matching stop time, `pc` uses the earlier of the current time and eight hours after session start. If `pc up` or `pc down` cannot read the cost report when closing a session, it refuses to record a stop time and asks you to retry. `pc down` performs teardown before this check. Provider charges can exceed $250 during a running session.
 
