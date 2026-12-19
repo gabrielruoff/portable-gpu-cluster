@@ -54,7 +54,9 @@ run: |
       kill "${pids[@]}" 2>/dev/null || true
     fi
     sudo tailscale --socket "$HOME/.portable-cluster/tailscaled.sock" logout || true
-    wait || true
+    if (( ${#pids[@]} > 0 )); then
+      wait "${pids[@]}" 2>/dev/null || true
+    fi
   }
   trap 'cleanup' EXIT
   trap 'exit 143' TERM

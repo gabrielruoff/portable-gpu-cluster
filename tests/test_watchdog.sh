@@ -9,6 +9,10 @@ export TEST_DIR="$tmp"
 cat > "$tmp/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${*: -1} == http://127.0.0.1:8000/health ]]; then
+    [[ $METRICS != unhealthy ]]
+    exit
+fi
 [[ ${*: -1} == http://127.0.0.1:8000/metrics ]]
 if [[ $METRICS == unavailable ]]; then exit 22; fi
 count=0
@@ -41,6 +45,7 @@ cp "$tmp/shutdown" "$tmp/sudo"
 chmod +x "$tmp/curl" "$tmp/shutdown" "$tmp/sudo"
 export PATH="$tmp:$PATH"
 export PC_WATCHDOG_POLL_SECONDS=1 PC_WATCHDOG_IDLE_SECONDS=1 PC_WATCHDOG_MAX_SECONDS=3
+export PC_WATCHDOG_STARTUP_SECONDS=1
 
 expect_exit() {
     local output
@@ -57,4 +62,10 @@ expect_exit running 'maximum runtime reached'
 expect_exit waiting 'maximum runtime reached'
 expect_exit completions 'maximum runtime reached'
 expect_exit unavailable 'maximum runtime reached'
+status=0
+output=$(METRICS=unhealthy "$root/node/watchdog.sh" 2>&1) || status=$?
+if [[ $status != 1 || $output != *'vLLM never became healthy, ending the job'* || -e $tmp/shutdown-attempted ]]; then
+    echo "test_watchdog: expected startup failure without shutdown, got exit $status: $output" >&2
+    exit 1
+fi
 echo 'test_watchdog: passed'

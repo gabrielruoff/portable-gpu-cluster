@@ -197,13 +197,23 @@ sky launch -c pc -i 1 --down --detach-run --gpus "$GPUS" \
 # so the deadline covers all of it; a failed job autodowns the cluster, which we catch.
 # Readiness is checked on the node over SkyPilot's ssh, so it does not depend on the tailnet.
 deadline=$((SECONDS + ${PC_READY_TIMEOUT:-5400}))
-until ssh -n -o BatchMode=yes -o ConnectTimeout=10 pc \
-    'curl -fsS --max-time 5 http://127.0.0.1:8000/health' >/dev/null 2>&1; do
+while :; do
+    remaining=$((deadline - SECONDS))
+    (( remaining > 0 )) || die 'timed out waiting for vLLM health'
+    probe=(ssh -n -o BatchMode=yes -o ConnectTimeout=10
+        -o ServerAliveInterval=15 -o ServerAliveCountMax=2 pc
+        'curl -fsS --max-time 5 http://127.0.0.1:8000/health')
+    if command -v timeout >/dev/null; then
+        probe=(timeout --kill-after=1s "$((remaining < 35 ? remaining : 35))" "${probe[@]}")
+    fi
+    if "${probe[@]}" >/dev/null 2>&1; then break; fi
     (( SECONDS < deadline )) || die 'timed out waiting for vLLM health'
     state=$(cluster_state) || state=UNKNOWN
     [[ $state == UP || $state == INIT || $state == UNKNOWN ]] ||
         die "cluster is $state before vLLM became healthy; see pc logs"
-    sleep 20
+    remaining=$((deadline - SECONDS))
+    (( remaining > 0 )) || die 'timed out waiting for vLLM health'
+    sleep "$((remaining < 20 ? remaining : 20))"
 done
 record_session null
 pending=

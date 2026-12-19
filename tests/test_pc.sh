@@ -65,8 +65,13 @@ set -euo pipefail
 printf 'ssh %s\n' "$*" >> "$TEST_DIR/sky.log"
 [[ ! -f $TEST_DIR/fail-ssh ]]
 if [[ ${*: -1} == *'http://127.0.0.1:8000/health'* ]]; then
+    [[ $* == '-n -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 pc '* ]] || exit 2
     [[ -f $TEST_DIR/up ]]
     jq -e 'all(.sessions[]; .stop != null)' "$HOME/.config/portable-cluster/ledger.json" >/dev/null
+    if [[ -f $TEST_DIR/hang-ssh ]]; then
+        touch "$TEST_DIR/ssh-hung"
+        exec /bin/sleep 60
+    fi
 fi
 EOF
 cat > "$tmp/bin/curl" <<'EOF'
@@ -183,7 +188,7 @@ contains "$output" "rmdir $config/ledger.lock if no pc command is running"
 [[ ! -f $TEST_DIR/up ]] || fail 'down waited for the lock before teardown'
 grep -q '^ssh .*logout' "$TEST_DIR/sky.log" || fail 'down skipped logout in INIT'
 rmdir "$config/ledger.lock"
-rm -f "$TEST_DIR/init"
+rm -f "$TEST_DIR/init" "$TEST_DIR/fail-ssh"
 
 # A history interval closed by a late refresh is capped at 8h plus 1h slack.
 jq -n --argjson start "$started" --argjson now "$TEST_NOW" \
@@ -209,6 +214,17 @@ contains "$output" 'unreachable from this Mac'
 jq -e '.sessions[-1].stop == null' "$ledger" >/dev/null || fail 'session not recorded as open'
 "$pc" down
 rm -f "$TEST_DIR/no-tailnet"
+
+if command -v timeout >/dev/null; then
+    touch "$TEST_DIR/hang-ssh"
+    if output=$(PC_READY_TIMEOUT=2 timeout --kill-after=1s 10 "$pc" up 2>&1); then
+        fail 'hung SSH returned success'
+    fi
+    contains "$output" 'timed out waiting for vLLM health'
+    [[ -f $TEST_DIR/ssh-hung ]] || fail 'SSH stub never reached the hang'
+    [[ ! -f $TEST_DIR/up ]] || fail 'readiness timeout skipped teardown'
+    rm -f "$TEST_DIR/hang-ssh"
+fi
 
 touch "$TEST_DIR/fail-launch"
 if output=$("$pc" up 2>&1); then fail 'failed launch returned success'; fi

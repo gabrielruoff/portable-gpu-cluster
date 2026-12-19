@@ -4,7 +4,8 @@ set -euo pipefail
 poll=${PC_WATCHDOG_POLL_SECONDS:-60}
 idle=${PC_WATCHDOG_IDLE_SECONDS:-900}
 runtime=${PC_WATCHDOG_MAX_SECONDS:-28800}
-for value in "$poll" "$idle" "$runtime"; do
+startup=${PC_WATCHDOG_STARTUP_SECONDS:-1800}
+for value in "$poll" "$idle" "$runtime" "$startup"; do
     if [[ ! $value =~ ^[1-9][0-9]{0,8}$ ]]; then
         echo 'watchdog intervals must be positive integer seconds' >&2
         exit 2
@@ -13,7 +14,7 @@ done
 
 end_job() {
     echo "pc watchdog: $1, ending the job" >&2
-    exit 0
+    exit "${2:-0}"
 }
 
 read_metrics() {
@@ -40,7 +41,24 @@ read_metrics() {
 }
 
 SECONDS=0
-last_active=0
+startup_deadline=$((startup < runtime ? startup : runtime))
+while :; do
+    remaining=$((startup_deadline - SECONDS))
+    if (( remaining <= 0 )); then
+        (( startup <= runtime )) || end_job 'maximum runtime reached'
+        end_job 'vLLM never became healthy' 1
+    fi
+    if curl -q -fsS --max-time "$((remaining < 5 ? remaining : 5))" \
+        http://127.0.0.1:8000/health >/dev/null 2>&1; then
+        break
+    fi
+    remaining=$((startup_deadline - SECONDS))
+    if (( remaining > 0 )); then
+        sleep "$((poll < remaining ? poll : remaining))"
+    fi
+done
+
+last_active=$SECONDS
 previous=
 while :; do
     remaining=$((runtime - SECONDS))
@@ -53,7 +71,7 @@ while :; do
         fi
         previous=$completed
     else
-        # Startup, scrape failures, and missing metrics cannot establish idleness.
+        # Scrape failures and missing metrics cannot establish idleness.
         previous=
         last_active=$SECONDS
     fi
