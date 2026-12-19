@@ -14,6 +14,7 @@ export OPENCODE_DISABLE_PROJECT_CONFIG=true OPENCODE_DISABLE_AUTOUPDATE=true OPE
 export OPENCODE_PERMISSION='{"*":"deny","read":"allow"}'
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 
+cd "$repo"
 files=(PLAN.md clients/README.md research/connectivity.md)
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true; exit 130' INT
@@ -21,7 +22,7 @@ trap 'kill "${pids[@]}" 2>/dev/null || true; exit 143' TERM
 for i in "${!files[@]}"; do
   agent="agent-$((i + 1))"
   XDG_CONFIG_HOME="$logs/config" XDG_DATA_HOME="$logs/$agent/data" XDG_STATE_HOME="$logs/$agent/state" \
-    opencode run --pure --dir "$repo" --agent plan --format json --model portable-cluster/qwen \
+    opencode run --standalone --agent plan --format json --model portable-cluster/qwen \
       "Use the read tool to read ${files[$i]}, then summarize its purpose in one sentence." \
       >"$logs/$agent.jsonl" 2>"$logs/$agent.stderr" &
   pids+=("$!")
@@ -34,7 +35,7 @@ for i in "${!pids[@]}"; do
     all(.[]; .type != "error") and
     any(.[];
       .type == "tool_use" and .part.tool == "read" and .part.state.status == "completed"
-      and (.part.state.input.filePath | . == $file or endswith("/" + $file))
+      and ((.part.state.input.path // .part.state.input.filePath) | . == $file or endswith("/" + $file))
     ) and
     any(.[]; .type == "text" and (.part.text | test("\\S")))
   ' "$logs/$agent.jsonl" >/dev/null; then

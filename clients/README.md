@@ -9,7 +9,7 @@ LITELLM_MASTER_KEY="$(. "$HOME/.config/portable-cluster/env" && printf '%s' "${L
 
 ## OpenCode
 
-Use [opencode.json](opencode.json) from the repo root with `OPENCODE_CONFIG="$PWD/clients/opencode.json" opencode --model portable-cluster/qwen`. For regular use, merge its settings into `~/.config/opencode/opencode.json` or into the target project's `opencode.json`. The snippet uses the provider format accepted by OpenCode 1.19.6.
+Use [opencode.json](opencode.json) from the repo root with `OPENCODE_CONFIG="/path/to/portable-cluster/clients/opencode.json" opencode --standalone` from the project you want to edit. The config already selects `portable-cluster/qwen`, and `--standalone` makes OpenCode use your shell's environment (`LITELLM_MASTER_KEY`) instead of the background service. For regular use, merge its settings into `~/.config/opencode/opencode.json` or into the target project's `opencode.json`. The snippet uses the provider format accepted by OpenCode 2.6.4.
 
 With LiteLLM and the GPU already running, run `scripts/e2e-opencode.sh` from the repo root. It starts three independent OpenCode Plan sessions in parallel. Each reads a different file in this repo and returns a summary. The script prints the log directory and exits unsuccessfully if any session fails its read or response check.
 

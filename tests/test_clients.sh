@@ -32,13 +32,14 @@ fi
 : "${LITELLM_MASTER_KEY:?Export LITELLM_MASTER_KEY to run the live OpenCode check}"
 export LITELLM_MASTER_KEY
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/pc-client-test.XXXXXX")
+cd "$scratch"
 trap 'rm -rf -- "$scratch"' EXIT
 
 XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
   OPENCODE_CONFIG="$repo/clients/opencode.json" OPENCODE_CONFIG_DIR= OPENCODE_CONFIG_CONTENT= \
   OPENCODE_DISABLE_PROJECT_CONFIG=true OPENCODE_DISABLE_AUTOUPDATE=true OPENCODE_DISABLE_MODELS_FETCH=true \
   OPENCODE_PERMISSION='{"*":"deny"}' NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 \
-  opencode run --pure --dir "$scratch" --format json --model portable-cluster/qwen \
+  opencode run --standalone --format json --model portable-cluster/qwen \
     'Reply with exactly PC_CLIENT_OK.' >"$scratch/events.jsonl"
 
 if ! jq -es 'all(.[]; .type != "error") and
