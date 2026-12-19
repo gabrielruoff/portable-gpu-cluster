@@ -104,6 +104,8 @@ plutil -lint "$rendered"
 mv -f -- "$hook" "$config_dir/portable_cluster_down.py"
 if launchctl print "$domain/$label" >/dev/null 2>&1; then
     launchctl bootout "$domain/$label"
+    # bootout returns before the job is gone; bootstrapping too early fails with I/O error 5
+    for _ in {1..50}; do launchctl print "$domain/$label" >/dev/null 2>&1 || break; sleep 0.1; done
 fi
 mv -f -- "$rendered" "$destination"
 launchctl bootstrap "$domain" "$destination"
