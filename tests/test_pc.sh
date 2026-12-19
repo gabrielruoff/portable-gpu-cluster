@@ -80,6 +80,12 @@ cat > "$tmp/bin/curl" <<'EOF'
 set -euo pipefail
 [[ ${*: -1} == http://pc-gpu:8000/health && -f $TEST_DIR/up && ! -f $TEST_DIR/no-tailnet ]]
 EOF
+cat > "$tmp/bin/tailscale" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $* == 'status --json' ]]
+if [[ -f $TEST_DIR/tailscale.json ]]; then cat "$TEST_DIR/tailscale.json"; else echo '{"Peer":{}}'; fi
+EOF
 printf '#!/bin/sh\n' > "$tmp/bin/sleep"
 cat > "$tmp/bin/date" <<'EOF'
 #!/usr/bin/env bash
@@ -217,6 +223,18 @@ contains "$output" 'unreachable from this Mac'
 jq -e '.sessions[-1].stop == null' "$ledger" >/dev/null || fail 'session not recorded as open'
 "$pc" down
 rm -f "$TEST_DIR/no-tailnet"
+
+# A leftover pc-gpu device blocks the launch before anything bills; pc-gpu-1 does not count.
+echo '{"Peer":{"a":{"DNSName":"pc-gpu.tail.ts.net.","Online":false},"b":{"DNSName":"pc-gpu-1.tail.ts.net.","Online":true}}}' \
+    > "$TEST_DIR/tailscale.json"
+: > "$TEST_DIR/sky.log"
+if output=$("$pc" up 2>&1); then fail 'up launched with a stale pc-gpu device'; fi
+contains "$output" 'tailnet already has an offline pc-gpu device'
+if grep -q '^launch ' "$TEST_DIR/sky.log"; then fail 'stale pc-gpu check ran after launch'; fi
+echo '{"Peer":{"b":{"DNSName":"pc-gpu-1.tail.ts.net.","Online":true}}}' > "$TEST_DIR/tailscale.json"
+contains "$("$pc" up)" 'coder-next ready'
+"$pc" down
+rm -f "$TEST_DIR/tailscale.json"
 
 if command -v timeout >/dev/null; then
     touch "$TEST_DIR/hang-ssh"

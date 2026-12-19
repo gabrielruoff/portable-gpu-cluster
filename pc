@@ -176,6 +176,14 @@ if jq -en --argjson spend "$monthly" --argjson cap "$budget" '$spend >= $cap' >/
     die "$(printf 'monthly budget reached ($%.2f of $%d)' "$monthly" "$budget")"
 fi
 [[ $state == DOWN ]] || die "cluster pc is $state, run pc down before launching"
+# A leftover pc-gpu device (e.g. after an idle autodown) makes the new node register as
+# pc-gpu-1, which the gateway never reaches. If the Mac's tailscale CLI fails, launch anyway.
+if peers=$(tailscale status --json 2>/dev/null); then
+    stale=$(jq -r 'first(.Peer // {} | .[] | select(.DNSName | startswith("pc-gpu."))
+        | if .Online then "online" else "offline" end) // empty' <<<"$peers")
+    [[ -z $stale ]] ||
+        die "tailnet already has an $stale pc-gpu device; delete it in the Tailscale admin console (Machines), then rerun pc up"
+fi
 profile=${2-coder-next}
 [[ $profile =~ ^[a-z0-9][a-z0-9-]*$ && -f $root/profiles/$profile.env ]] || die "unknown profile: $profile"
 [[ -r $config/env ]] || die "missing $config/env"
