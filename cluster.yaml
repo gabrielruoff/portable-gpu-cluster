@@ -37,26 +37,12 @@ setup: |
   if ! command -v tailscale >/dev/null; then
     curl -fsSL https://tailscale.com/install.sh | sh
   fi
-  # Userspace mode also works on a pod without /dev/net/tun.
-  socket="$state/tailscaled.sock"
-  if ! sudo tailscale --socket "$socket" status --json >/dev/null 2>&1; then
-    sudo nohup tailscaled --socket "$socket" --tun=userspace-networking \
-      --statedir="$state/tailscale" </dev/null >"$state/tailscaled.log" 2>&1 &
-  fi
-  for ((attempt = 0; attempt < 30; attempt++)); do
-    [[ ! -S "$socket" ]] || break
-    sleep 1
-  done
-  sudo tailscale --socket "$socket" up --authkey "$TS_AUTHKEY" \
-    --hostname pc-gpu --advertise-tags tag:portable-cluster --timeout=60s
-  sudo tailscale --socket "$socket" serve --bg --tcp=8000 tcp://127.0.0.1:8000
-
   python3 -m venv "$state/vllm"
   timeout 30m "$state/vllm/bin/pip" install 'vllm==0.19.1'
 
   # hf_transfer needs the pre-1.0 Hub client. Keep it separate from vLLM.
   python3 -m venv "$state/download"
-  "$state/download/bin/pip" install 'huggingface_hub[hf_transfer]==0.36.0'
+  "$state/download/bin/pip" install 'huggingface_hub==0.36.0' 'hf_transfer>=0.1.9'
   HF_HUB_ENABLE_HF_TRANSFER=1 HF_HUB_DISABLE_XET=1 \
     timeout 60m "$state/download/bin/huggingface-cli" download "$MODEL_ID"
 
@@ -84,6 +70,24 @@ run: |
     echo 'A vLLM API key is required' >&2
     exit 1
   fi
+  # Join the tailnet here, not in setup: SkyPilot kills setup's processes when
+  # setup ends, which took tailscaled down. cleanup logs out before the job's
+  # remaining children are killed. Userspace mode works without /dev/net/tun.
+  state="$HOME/.portable-cluster"
+  socket="$state/tailscaled.sock"
+  : "${TS_AUTHKEY:?An ephemeral, tagged Tailscale auth key is required}"
+  if ! sudo tailscale --socket "$socket" status --json >/dev/null 2>&1; then
+    sudo nohup tailscaled --socket "$socket" --tun=userspace-networking \
+      --statedir="$state/tailscale" </dev/null >"$state/tailscaled.log" 2>&1 &
+  fi
+  for ((attempt = 0; attempt < 30; attempt++)); do
+    [[ ! -S "$socket" ]] || break
+    sleep 1
+  done
+  sudo tailscale --socket "$socket" up --authkey "$TS_AUTHKEY" \
+    --hostname pc-gpu --advertise-tags tag:portable-cluster --timeout=60s
+  sudo tailscale --socket "$socket" serve --bg --tcp=8000 tcp://127.0.0.1:8000
+
   export HF_HUB_OFFLINE=1
   read -r -a extra_args <<< "$VLLM_EXTRA_ARGS"
 

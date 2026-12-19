@@ -193,11 +193,27 @@ pending=1
 sky launch -c pc -i 1 --down --detach-run --gpus "$GPUS" \
     --env MODEL_ID --env MAX_MODEL_LEN --env VLLM_EXTRA_ARGS --env VLLM_API_KEY \
     --env TS_AUTHKEY --env HF_TOKEN cluster.yaml -y
-deadline=$((SECONDS + 900))
-until curl -q -fsS --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; do
+# Setup (vLLM install, ~80 GB download, model load) runs inside the detached job,
+# so the deadline covers all of it; a failed job autodowns the cluster, which we catch.
+# Readiness is checked on the node over SkyPilot's ssh, so it does not depend on the tailnet.
+deadline=$((SECONDS + ${PC_READY_TIMEOUT:-5400}))
+until ssh -n -o BatchMode=yes -o ConnectTimeout=10 pc \
+    'curl -fsS --max-time 5 http://127.0.0.1:8000/health' >/dev/null 2>&1; do
     (( SECONDS < deadline )) || die 'timed out waiting for vLLM health'
-    sleep 2
+    state=$(cluster_state) || state=UNKNOWN
+    [[ $state == UP || $state == INIT || $state == UNKNOWN ]] ||
+        die "cluster is $state before vLLM became healthy; see pc logs"
+    sleep 20
 done
 record_session null
 pending=
-echo "pc: $profile ready at http://pc-gpu:8000/v1"
+for ((try = 0; try < 12; try++)); do
+    if curl -q -fsS --noproxy pc-gpu --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; then
+        echo "pc: $profile ready at http://pc-gpu:8000/v1"
+        exit 0
+    fi
+    sleep 5
+done
+echo "pc: $profile is serving on the node, but http://pc-gpu:8000 is unreachable from this Mac." >&2
+echo "pc: check that the tailnet policy lets this device reach tag:portable-cluster:8000" \
+    "(tailscale/acl-snippet.hujson). Stopgap: ssh -N -L 8000:127.0.0.1:8000 pc" >&2

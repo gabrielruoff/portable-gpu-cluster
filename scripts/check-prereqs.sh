@@ -36,7 +36,7 @@ runpod_config="$HOME/.runpod/config.toml"
 if [[ -f "$runpod_config" ]]; then
     printf 'OK    %s exists\n' "$runpod_config"
 else
-    fail "Missing $runpod_config. Run: uv tool install --python 3.12 'skypilot[runpod,aws,gcp]' && uvx --from runpod runpod config (then sky check runpod)"
+    fail "Missing $runpod_config. Run: uv tool install --python 3.12 'skypilot[runpod,aws,gcp]' then write $runpod_config as: [default] / api_key = \"<key>\" (mode 600), then sky check runpod"
 fi
 
 printf '\n== SkyPilot ==\n'
@@ -182,9 +182,9 @@ cat <<'GUIDANCE'
 Tailscale DNS: https://login.tailscale.com/admin/dns
   Enable MagicDNS.
 Tailscale access controls: https://login.tailscale.com/admin/acls
-  Run tailscale ip -4 on the Mac. Substitute that IP for the example host in
-  tailscale/acl-snippet.hujson and merge its entries into the tailnet policy.
-  Review existing ACLs and grants for broader access to tag:portable-cluster.
+  Merge tailscale/acl-snippet.hujson into the tailnet policy (it lets your
+  own devices reach tag:portable-cluster:8000). Make sure no rule grants
+  tag:portable-cluster or * as a source.
 Tailscale auth keys: https://login.tailscale.com/admin/settings/keys
   Choose Generate auth key. Enable Reusable and Ephemeral, and select the
   tag:portable-cluster tag. If the tailnet requires device approval, enable

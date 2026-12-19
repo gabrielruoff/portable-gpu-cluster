@@ -2,14 +2,12 @@
   "tagOwners": {
     "tag:portable-cluster": ["autogroup:admin"],
   },
-  "hosts": {
-    // Replace the documentation IP with the Mac's output from tailscale ip -4.
-    "portable-cluster-mac": "192.0.2.1",
-  },
   "acls": [
     {
+      // Your own devices (including the Mac running LiteLLM) may reach the GPU node's vLLM port.
+      // Nothing grants tag:portable-cluster as a source: the GPU node cannot reach your devices.
       "action": "accept",
-      "src": ["portable-cluster-mac"],
+      "src": ["autogroup:member"],
       "dst": ["tag:portable-cluster:8000"],
       "proto": "tcp",
     },

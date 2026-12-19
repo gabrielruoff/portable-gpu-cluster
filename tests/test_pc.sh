@@ -64,13 +64,17 @@ cat > "$tmp/bin/ssh" <<'EOF'
 set -euo pipefail
 printf 'ssh %s\n' "$*" >> "$TEST_DIR/sky.log"
 [[ ! -f $TEST_DIR/fail-ssh ]]
+if [[ ${*: -1} == *'http://127.0.0.1:8000/health'* ]]; then
+    [[ -f $TEST_DIR/up ]]
+    jq -e 'all(.sessions[]; .stop != null)' "$HOME/.config/portable-cluster/ledger.json" >/dev/null
+fi
 EOF
 cat > "$tmp/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ ${*: -1} == http://pc-gpu:8000/health && -f $TEST_DIR/up ]]
-jq -e 'all(.sessions[]; .stop != null)' "$HOME/.config/portable-cluster/ledger.json" >/dev/null
+[[ ${*: -1} == http://pc-gpu:8000/health && -f $TEST_DIR/up && ! -f $TEST_DIR/no-tailnet ]]
 EOF
+printf '#!/bin/sh\n' > "$tmp/bin/sleep"
 cat > "$tmp/bin/date" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -196,6 +200,15 @@ jq -n --argjson start "$started" --argjson end "$ended" \
 contains "$("$pc" up)" 'coder-next ready'
 jq -e '.sessions[0].stop == .sessions[0].start + 8 * 3600' "$ledger" >/dev/null
 "$pc" down
+
+# vLLM healthy on the node but the tailnet path blocked: up still succeeds, records
+# the session, and tells the user how to fix access.
+touch "$TEST_DIR/no-tailnet"
+output=$("$pc" up 2>&1) || fail 'up failed when only the tailnet path was blocked'
+contains "$output" 'unreachable from this Mac'
+jq -e '.sessions[-1].stop == null' "$ledger" >/dev/null || fail 'session not recorded as open'
+"$pc" down
+rm -f "$TEST_DIR/no-tailnet"
 
 touch "$TEST_DIR/fail-launch"
 if output=$("$pc" up 2>&1); then fail 'failed launch returned success'; fi
