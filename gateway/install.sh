@@ -15,7 +15,7 @@ class ClusterDown(CustomLogger):
     async def async_post_call_failure_hook(
         self, request_data, original_exception, user_api_key_dict, traceback_str=None
     ):
-        if request_data.get("model") != "qwen":
+        if request_data.get("model") not in ("qwen", "qwen-plan"):
             return
 
         error = original_exception

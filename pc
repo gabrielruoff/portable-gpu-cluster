@@ -187,8 +187,10 @@ fi
 profile=${2-coder-next}
 [[ $profile =~ ^[a-z0-9][a-z0-9-]*$ && -f $root/profiles/$profile.env ]] || die "unknown profile: $profile"
 [[ -r $config/env ]] || die "missing $config/env"
+unset PROFILE_WARNING
 # shellcheck source=/dev/null
 source "$root/profiles/$profile.env"
+[[ -z ${PROFILE_WARNING:-} ]] || echo "pc: warning: $PROFILE_WARNING" >&2
 : "${GPUS:?}" "${MODEL_ID:?}" "${MAX_MODEL_LEN:?}" "${VLLM_API_KEY:?}" "${TS_AUTHKEY:?}"
 jq -en --argjson hourly "${HOURLY_EST:-null}" '$hourly | type == "number" and . > 0' >/dev/null ||
     die 'profile HOURLY_EST must be a positive JSON number'
@@ -226,11 +228,21 @@ while :; do
 done
 record_session null
 pending=
-# OpenCode compacts against limit.context, so it must match what vLLM serves.
-jq --argjson len "$MAX_MODEL_LEN" '.provider["portable-cluster"].models.qwen.limit.context = $len' \
-    "$root/clients/opencode.json" > "$config/opencode.json.tmp" &&
+# OpenCode compacts against limit.context, so every model (qwen, qwen-plan) must match what vLLM serves.
+models=$(jq -c --argjson len "$MAX_MODEL_LEN" \
+    '.provider["portable-cluster"].models | map_values(.limit.context = $len)' "$root/clients/opencode.json") &&
+    jq --argjson models "$models" '.provider["portable-cluster"].models = $models' \
+        "$root/clients/opencode.json" > "$config/opencode.json.tmp" &&
     mv -f "$config/opencode.json.tmp" "$config/opencode.json" ||
     echo "pc: could not write $config/opencode.json" >&2
+# Same models in the global config, only if the provider was merged there (lets the background service resume
+# sessions). Its own options (apiKey) and any extra models stay.
+global=$HOME/.config/opencode/opencode.json
+if jq -e '.provider["portable-cluster"].models.qwen' "$global" >/dev/null 2>&1; then
+    jq --argjson models "${models:-null}" '.provider["portable-cluster"].models += $models' \
+        "$global" > "$global.tmp" && mv -f "$global.tmp" "$global" && { opencode reload >/dev/null 2>&1 || true; } ||
+        echo "pc: could not update $global" >&2
+fi
 for ((try = 0; try < 12; try++)); do
     if curl -q -fsS --noproxy pc-gpu --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; then
         echo "pc: $profile ready at http://pc-gpu:8000/v1"

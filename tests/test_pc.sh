@@ -24,6 +24,7 @@ GPUS='{RTX-PRO-6000:1,H100-NVL:1}'
 MAX_MODEL_LEN=65536
 VLLM_EXTRA_ARGS='--max-num-seqs 4'
 HOURLY_EST=10
+PROFILE_WARNING='stub warning'
 EOF
 
 cat > "$tmp/bin/sky" <<'EOF'
@@ -87,6 +88,7 @@ set -euo pipefail
 if [[ -f $TEST_DIR/tailscale.json ]]; then cat "$TEST_DIR/tailscale.json"; else echo '{"Peer":{}}'; fi
 EOF
 printf '#!/bin/sh\n' > "$tmp/bin/sleep"
+printf '#!/bin/sh\n' > "$tmp/bin/opencode"
 cat > "$tmp/bin/date" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -158,15 +160,25 @@ contains "$output" "Session: \$40.00"
 contains "$output" "Month: \$40.00"
 jq -e '.sessions[-1].stop == null' "$ledger" >/dev/null
 : > "$TEST_DIR/sky.log"
-contains "$("$pc" up)" 'coder-next ready'
+mkdir -p "$HOME/.config/opencode"
+echo '{"provider":{"portable-cluster":{"options":{"apiKey":"keep"},"models":{"qwen":{"limit":{"context":1}},"mine":{}}}}}' \
+    > "$HOME/.config/opencode/opencode.json"
+output=$(PROFILE_WARNING=leaked "$pc" up 2>&1)
+contains "$output" 'coder-next ready'
+contains "$output" 'pc: warning: stub warning'
+[[ $output != *leaked* ]] || fail 'PROFILE_WARNING leaked in from the environment'
 [[ $(head -n 2 "$TEST_DIR/sky.log") == $'status --refresh -o json pc\ncost-report --days 0 -o json' ]] ||
     fail 'expected a state refresh before reading cost history'
 jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[0].stop == $end and
     .sessions[-1] == {start:$now, stop:null, profile:"coder-next", hourly:10}
 ' "$ledger" >/dev/null
-jq -e '.provider["portable-cluster"].models.qwen.limit.context == 65536' "$config/opencode.json" >/dev/null ||
-    fail 'opencode.json context does not match MAX_MODEL_LEN'
+jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
+    and all(.[]; .limit.context == 65536)' "$config/opencode.json" >/dev/null ||
+    fail 'opencode.json models or context do not match MAX_MODEL_LEN'
+jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-plan"])
+    and .models["qwen-plan"].limit.context == 65536 and .models.qwen.limit.context == 65536' \
+    "$HOME/.config/opencode/opencode.json" >/dev/null || fail 'global opencode.json was not synced'
 contains "$("$pc" logs)" 'stub logs'
 touch "$TEST_DIR/fail-ssh"
 "$pc" down

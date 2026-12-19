@@ -4,6 +4,14 @@ model_list:
       model: hosted_vllm/qwen
       api_base: http://pc-gpu:8000/v1
       api_key: os.environ/VLLM_API_KEY
+      # Models whose chat template lacks reasoning_effort (Coder-Next, Qwen3.6) ignore it.
+      extra_body: {chat_template_kwargs: {reasoning_effort: low}}
+  - model_name: qwen-plan
+    litellm_params:
+      model: hosted_vllm/qwen
+      api_base: http://pc-gpu:8000/v1
+      api_key: os.environ/VLLM_API_KEY
+      extra_body: {chat_template_kwargs: {reasoning_effort: xhigh}}
 
 router_settings:
   num_retries: 0
