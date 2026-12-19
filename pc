@@ -229,20 +229,29 @@ done
 record_session null
 pending=
 # OpenCode compacts against limit.context, so every model (qwen, qwen-plan) must match what vLLM serves.
-models=$(jq -c --argjson len "$MAX_MODEL_LEN" \
-    '.provider["portable-cluster"].models | map_values(.limit.context = $len)' "$root/clients/opencode.json") &&
+# Thinking tokens count against limit.output; cap it at half the context so small profiles keep room for input.
+models=$(jq -c --argjson len "$MAX_MODEL_LEN" '.provider["portable-cluster"].models
+    | map_values(.limit.context = $len | .limit.output = ([.limit.output, ($len / 2 | floor)] | min))' \
+    "$root/clients/opencode.json") &&
     jq --argjson models "$models" '.provider["portable-cluster"].models = $models' \
         "$root/clients/opencode.json" > "$config/opencode.json.tmp" &&
     mv -f "$config/opencode.json.tmp" "$config/opencode.json" ||
     echo "pc: could not write $config/opencode.json" >&2
 # Same models in the global config, only if the provider was merged there (lets the background service resume
-# sessions). Its own options (apiKey) and any extra models stay.
-global=$HOME/.config/opencode/opencode.json
-if jq -e '.provider["portable-cluster"].models.qwen' "$global" >/dev/null 2>&1; then
-    jq --argjson models "${models:-null}" '.provider["portable-cluster"].models += $models' \
-        "$global" > "$global.tmp" && mv -f "$global.tmp" "$global" && { opencode reload >/dev/null 2>&1 || true; } ||
-        echo "pc: could not update $global" >&2
-fi
+# sessions). Its own options (apiKey) and any extra models stay. Written in place so a symlinked file stays a link.
+for global in "$HOME/.config/opencode/opencode.json" "$HOME/.config/opencode/opencode.jsonc"; do
+    [[ -f $global ]] || continue
+    if ! jq empty "$global" >/dev/null 2>&1; then
+        # shortcut: jq cannot read JSONC comments or trailing commas; parse JSONC if this comes up often.
+        echo "pc: $global is not plain JSON; set limit.context to $MAX_MODEL_LEN in it by hand" >&2
+    elif jq -e '.provider["portable-cluster"].models.qwen' "$global" >/dev/null; then
+        jq --argjson models "${models:-null}" '.provider["portable-cluster"].models += $models' \
+            "$global" > "$config/opencode-global.tmp" && cat "$config/opencode-global.tmp" > "$global" &&
+            echo "pc: updated $global; run opencode service restart to load it" ||
+            echo "pc: could not update $global" >&2
+        rm -f "$config/opencode-global.tmp"
+    fi
+done
 for ((try = 0; try < 12; try++)); do
     if curl -q -fsS --noproxy pc-gpu --max-time 5 http://pc-gpu:8000/health >/dev/null 2>&1; then
         echo "pc: $profile ready at http://pc-gpu:8000/v1"

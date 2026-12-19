@@ -162,7 +162,8 @@ jq -e '.sessions[-1].stop == null' "$ledger" >/dev/null
 : > "$TEST_DIR/sky.log"
 mkdir -p "$HOME/.config/opencode"
 echo '{"provider":{"portable-cluster":{"options":{"apiKey":"keep"},"models":{"qwen":{"limit":{"context":1}},"mine":{}}}}}' \
-    > "$HOME/.config/opencode/opencode.json"
+    > "$tmp/dotfiles-opencode.json"
+ln -sf "$tmp/dotfiles-opencode.json" "$HOME/.config/opencode/opencode.json"
 output=$(PROFILE_WARNING=leaked "$pc" up 2>&1)
 contains "$output" 'coder-next ready'
 contains "$output" 'pc: warning: stub warning'
@@ -174,11 +175,13 @@ jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[-1] == {start:$now, stop:null, profile:"coder-next", hourly:10}
 ' "$ledger" >/dev/null
 jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
-    and all(.[]; .limit.context == 65536)' "$config/opencode.json" >/dev/null ||
+    and all(.[]; .limit.context == 65536) and .qwen.limit.output == 4096
+    and .["qwen-plan"].limit.output == 32768' "$config/opencode.json" >/dev/null ||
     fail 'opencode.json models or context do not match MAX_MODEL_LEN'
 jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-plan"])
     and .models["qwen-plan"].limit.context == 65536 and .models.qwen.limit.context == 65536' \
     "$HOME/.config/opencode/opencode.json" >/dev/null || fail 'global opencode.json was not synced'
+[[ -L $HOME/.config/opencode/opencode.json ]] || fail 'global opencode.json symlink was replaced'
 contains "$("$pc" logs)" 'stub logs'
 touch "$TEST_DIR/fail-ssh"
 "$pc" down

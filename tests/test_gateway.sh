@@ -36,10 +36,9 @@ export VLLM_API_KEY=sk-gateway-test-upstream
 export LITELLM_LOCAL_MODEL_COST_MAP=True
 export DISABLE_ADMIN_UI=True
 export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH=$test_dir
+export PYTHONPATH=$root/gateway
 export NO_PROXY=pc-gpu,127.0.0.1
 export no_proxy=$NO_PROXY
-"$root/gateway/install.sh" --write-hook > "$test_dir/portable_cluster_down.py"
 "$litellm" --config "$root/gateway/litellm.yaml" --host 127.0.0.1 --port 4000 \
     > "$test_dir/proxy.log" 2>&1 &
 pid=$!

@@ -22,7 +22,7 @@
           "tool_call": true,
           "limit": {
             "context": 32768,
-            "output": 4096
+            "output": 32768
           }
         }
       }

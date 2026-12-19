@@ -2,42 +2,6 @@
 set -euo pipefail
 umask 077
 
-# LiteLLM loads this module from PYTHONPATH. Keep the source with the installer
-# so installation and the offline test use the same hook.
-write_hook() {
-    cat <<'PYTHON'
-import httpx
-from fastapi import HTTPException
-from litellm.integrations.custom_logger import CustomLogger
-
-
-class ClusterDown(CustomLogger):
-    async def async_post_call_failure_hook(
-        self, request_data, original_exception, user_api_key_dict, traceback_str=None
-    ):
-        if request_data.get("model") not in ("qwen", "qwen-plan"):
-            return
-
-        error = original_exception
-        while error is not None:
-            if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
-                message = "cluster down, run pc up"
-                # Messages serializes the original exception after calling this hook.
-                original_exception.message = message
-                original_exception.status_code = 503
-                return HTTPException(status_code=503, detail=message)
-            error = error.__cause__ or error.__context__
-
-
-callback = ClusterDown()
-PYTHON
-}
-
-if [[ "${1:-}" == --write-hook ]]; then
-    write_hook
-    exit 0
-fi
-
 gateway_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 config_dir="$HOME/.config/portable-cluster"
 env_file="$config_dir/env"
@@ -76,9 +40,7 @@ fi
 
 mkdir -p "$agents_dir"
 rendered=$(mktemp "$agents_dir/.$label.XXXXXX")
-hook=$(mktemp "$config_dir/.litellm-hook.XXXXXX")
-trap 'rm -f -- "$rendered" "$hook"' EXIT
-write_hook > "$hook"
+trap 'rm -f -- "$rendered"' EXIT
 
 xml_escape() {
     local value=$1
@@ -92,7 +54,7 @@ while IFS= read -r line; do
     case "$line" in
         *@LITELLM@*) value="$bin_dir/litellm" ;;
         *@CONFIG@*) value="$gateway_dir/litellm.yaml" ;;
-        *@HOOK_DIR@*) value="$config_dir" ;;
+        *@HOOK_DIR@*) value="$gateway_dir" ;;
         *@VLLM_API_KEY@*) value=$VLLM_API_KEY ;;
         *@LITELLM_MASTER_KEY@*) value=$LITELLM_MASTER_KEY ;;
         *) printf '%s\n' "$line"; continue ;;
@@ -101,7 +63,8 @@ while IFS= read -r line; do
 done < "$gateway_dir/$label.plist" > "$rendered"
 
 plutil -lint "$rendered"
-mv -f -- "$hook" "$config_dir/portable_cluster_down.py"
+# The hook now loads from the checkout (portable_cluster_down.py); drop the copy older installs wrote.
+rm -f -- "$config_dir/portable_cluster_down.py"
 if launchctl print "$domain/$label" >/dev/null 2>&1; then
     launchctl bootout "$domain/$label"
     # bootout returns before the job is gone; bootstrapping too early fails with I/O error 5
