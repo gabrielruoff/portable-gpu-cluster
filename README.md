@@ -60,7 +60,7 @@ Clients use model `qwen` and authenticate with `LITELLM_MASTER_KEY`. The local g
 
 - **Cluster down.** If LiteLLM returns HTTP 503 with `cluster down, run pc up`, it cannot connect to vLLM. Check `./pc status`. Start a session with `./pc up` if the cluster is down, or check `./pc logs` if it is still starting. If the GPU is up, check the Mac's Tailscale connection and MagicDNS.
 - **Spot preemption.** In-flight requests are lost if the provider reclaims the GPU. Check `./pc status`. If the node is gone but SkyPilot still lists cluster `pc`, run `./pc down` before starting it again. Retry the interrupted agent request once the endpoint is ready.
-- **GPU quotas.** Check the provider and region diagnostics from the prerequisites script. AWS and GCP GPU quota increases can take days on new accounts. RunPod may have capacity while you wait.
+- **GPU quotas.** Check the provider and region diagnostics from the prerequisites script. AWS and GCP GPU quota increases can take days on new accounts. RunPod may have capacity while you wait: `PC_INFRA=runpod pc up <profile>` pins the launch to RunPod (spot first, then on-demand).
 - **`pc-gpu` hostname collision.** The node joins the tailnet only when serving starts (in the job's run section, so a failed setup never claims the name) and logs out when the job ends, but spot preemption or a pod deleted from the console can skip logout and leave an old `pc-gpu` entry. If the new node appears as `pc-gpu-1`, check the Tailscale Machines page. Wait for the offline ephemeral node to expire, or have a tailnet administrator remove the stale entry. Recreate the cluster if needed and check that the active node answers as `pc-gpu` before retrying.
 
 ## Known risks

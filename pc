@@ -190,7 +190,8 @@ export VLLM_EXTRA_ARGS=${VLLM_EXTRA_ARGS:-} HF_TOKEN=${HF_TOKEN:-}
 cd "$root"
 started=$(date +%s)
 pending=1
-sky launch -c pc -i 1 --down --detach-run --gpus "$GPUS" \
+# PC_INFRA (e.g. runpod) pins every ordered entry in cluster.yaml to one provider.
+sky launch -c pc -i 1 --down --detach-run --gpus "$GPUS" ${PC_INFRA:+--infra "$PC_INFRA"} \
     --env MODEL_ID --env MAX_MODEL_LEN --env VLLM_EXTRA_ARGS --env VLLM_API_KEY \
     --env TS_AUTHKEY --env HF_TOKEN cluster.yaml -y
 # Setup (vLLM install, ~80 GB download, model load) runs inside the detached job,
