@@ -3,7 +3,7 @@
 ## Decisions (from review)
 - Model: Qwen3-Coder-Next FP8 by default. A `MODEL=` profile switches to Qwen3.6-27B or Qwen3.6-35B-A3B, and the GPU follows the model (96GB for Coder-Next, 48GB for the others).
 - Provider: SkyPilot across RunPod, AWS and GCP, picking the cheapest available with spot first and on-demand as fallback. It uses the existing aws and gcloud logins plus a RunPod API key.
-- Budget: $250/mo hard cap and 8h per session. Idle sessions shut down after 15 min.
+- Budget: $250/mo hard cap and 8h per session. Idle sessions shut down after two hours.
 - Access: LiteLLM always running on the Mac at http://127.0.0.1:4000/v1, reaching the GPU over Tailscale. vLLM keeps an API key and is never public.
 
 ## Architecture
