@@ -10,9 +10,9 @@
 - `cluster.yaml` (SkyPilot task): 1 GPU, image with vLLM. Setup joins Tailscale with an ephemeral, tagged auth key. Run starts `vllm serve` with `--tool-call-parser qwen3_coder`, `--enable-auto-tool-choice`, prefix caching, and max-model-len set per model profile.
 - Weights: download from Hugging Face with hf_transfer on each boot. If boot takes more than about 5 min, add a Cloudflare R2 cache (no egress fees, works across clouds).
 - `pc` CLI (one bash script, about 150 lines):
-  - `pc up [model]` checks the monthly ledger, runs `sky launch -i 15 --down`, waits for /health, then points LiteLLM at the node.
+  - `pc up [model]` checks the monthly ledger, runs `sky launch -i 1 --down`, waits for /health, then points LiteLLM at the node.
   - `pc down`, `pc status` (state, model, uptime, $ this session and this month), `pc logs`.
-- Kill switches, layered: SkyPilot autodown after 15 min idle; a request-aware watchdog that ends the job after two hours without vLLM requests; `timeout 8h`; and an OS `shutdown -h +480` as a backstop.
+- Kill switches, layered: SkyPilot autodown after 1 min idle; a request-aware watchdog that ends the job after two hours without vLLM requests; `timeout 8h`; and an OS `shutdown -h +480` as a backstop.
 - Spend ledger: a local JSON of session start/stop × hourly price, checked against `sky cost-report`. `pc up` refuses to start past $250.
 - LiteLLM on the Mac runs as a launchd agent. It serves OpenAI and Anthropic APIs under one model alias, `qwen`, and returns a clear "cluster down, run pc up" error when the GPU is off.
 - `clients/`: tested config snippets for opencode, Zed, Continue, Aider and Claude-Code-style tools, all pointing at :4000.
