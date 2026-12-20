@@ -2,7 +2,7 @@
 set -euo pipefail
 
 poll=${PC_WATCHDOG_POLL_SECONDS:-60}
-idle=${PC_WATCHDOG_IDLE_SECONDS:-1800}
+idle=${PC_WATCHDOG_IDLE_SECONDS:-7200}
 runtime=${PC_WATCHDOG_MAX_SECONDS:-28800}
 startup=${PC_WATCHDOG_STARTUP_SECONDS:-1800}
 for value in "$poll" "$idle" "$runtime" "$startup"; do
