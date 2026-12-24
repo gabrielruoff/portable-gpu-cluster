@@ -91,6 +91,8 @@ run: |
   sudo tailscale --socket "$socket" serve --bg --tcp=8000 tcp://127.0.0.1:8000
 
   export HF_HUB_OFFLINE=1
+  # Lets a profile set MAX_MODEL_LEN past the model's native length (YaRN profiles); no effect otherwise.
+  export VLLM_ALLOW_LONG_MAX_MODEL_LEN=1
   read -r -a extra_args <<< "$VLLM_EXTRA_ARGS"
 
   # vLLM takes the last parser value, so profile arguments can override it.
