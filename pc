@@ -184,7 +184,7 @@ if peers=$(tailscale status --json 2>/dev/null); then
     [[ -z $stale ]] ||
         die "tailnet already has an $stale pc-gpu device; delete it in the Tailscale admin console (Machines), then rerun pc up"
 fi
-profile=${2-coder-next}
+profile=${2-h200-coder-next}
 [[ $profile =~ ^[a-z0-9][a-z0-9-]*$ && -f $root/profiles/$profile.env ]] || die "unknown profile: $profile"
 [[ -r $config/env ]] || die "missing $config/env"
 unset PROFILE_WARNING
