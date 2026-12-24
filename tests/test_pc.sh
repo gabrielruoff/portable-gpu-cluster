@@ -18,7 +18,7 @@ VLLM_API_KEY=stub-vllm
 TS_AUTHKEY=stub-tailscale
 RUNPOD_API_KEY=stub-runpod
 EOF
-cat > "$tmp/repo/profiles/coder-next.env" <<'EOF'
+cat > "$tmp/repo/profiles/h200-coder-next.env" <<'EOF'
 MODEL_ID=stub/coder-next
 GPUS='{RTX-PRO-6000:1,H100-NVL:1}'
 MAX_MODEL_LEN=65536
@@ -123,12 +123,12 @@ jq -n --argjson m "$month" \
         {start:($m-7200),stop:($m-3600),profile:"test",hourly:1000},
         {start:($m-3600),stop:($m+3600),profile:"test",hourly:10},
         {start:($m+3600),stop:($m+10800),profile:"test",hourly:10},
-        {start:($m+10800),stop:null,profile:"coder-next",hourly:10}
+        {start:($m+10800),stop:null,profile:"h200-coder-next",hourly:10}
     ]}' > "$ledger"
 touch "$TEST_DIR/up"
 output=$("$pc" status)
 contains "$output" 'State: UP'
-contains "$output" 'Profile: coder-next'
+contains "$output" 'Profile: h200-coder-next'
 contains "$output" 'Uptime: 1h 00m 00s'
 contains "$output" "Session: \$10.00"
 contains "$output" "Month: \$40.00"
@@ -165,14 +165,14 @@ echo '{"provider":{"portable-cluster":{"options":{"apiKey":"keep"},"models":{"qw
     > "$tmp/dotfiles-opencode.json"
 ln -sf "$tmp/dotfiles-opencode.json" "$HOME/.config/opencode/opencode.json"
 output=$(PROFILE_WARNING=leaked "$pc" up 2>&1)
-contains "$output" 'coder-next ready'
+contains "$output" 'h200-coder-next ready'
 contains "$output" 'pc: warning: stub warning'
 [[ $output != *leaked* ]] || fail 'PROFILE_WARNING leaked in from the environment'
 [[ $(head -n 2 "$TEST_DIR/sky.log") == $'status --refresh -o json pc\ncost-report --days 0 -o json' ]] ||
     fail 'expected a state refresh before reading cost history'
 jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[0].stop == $end and
-    .sessions[-1] == {start:$now, stop:null, profile:"coder-next", hourly:10}
+    .sessions[-1] == {start:$now, stop:null, profile:"h200-coder-next", hourly:10}
 ' "$ledger" >/dev/null
 jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
     and all(.[]; .limit.context == 65536) and .qwen.limit.output == 4096
@@ -226,7 +226,7 @@ if grep -q '^ssh ' "$TEST_DIR/sky.log"; then fail 'down tried SSH against an abs
 cp "$TEST_DIR/open-ledger.json" "$ledger"
 jq -n --argjson start "$started" --argjson end "$ended" \
     '[{name:"other",usage_intervals:[[$start,$end]]}]' > "$TEST_DIR/cost.json"
-contains "$("$pc" up)" 'coder-next ready'
+contains "$("$pc" up)" 'h200-coder-next ready'
 jq -e '.sessions[0].stop == .sessions[0].start + 8 * 3600' "$ledger" >/dev/null
 "$pc" down
 
@@ -247,7 +247,7 @@ if output=$("$pc" up 2>&1); then fail 'up launched with a stale pc-gpu device'; 
 contains "$output" 'tailnet already has an offline pc-gpu device'
 if grep -q '^launch ' "$TEST_DIR/sky.log"; then fail 'stale pc-gpu check ran after launch'; fi
 echo '{"Peer":{"b":{"DNSName":"pc-gpu-1.tail.ts.net.","Online":true}}}' > "$TEST_DIR/tailscale.json"
-contains "$("$pc" up)" 'coder-next ready'
+contains "$("$pc" up)" 'h200-coder-next ready'
 "$pc" down
 rm -f "$TEST_DIR/tailscale.json"
 
