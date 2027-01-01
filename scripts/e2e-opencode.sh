@@ -4,8 +4,9 @@ set -euo pipefail
 : "${LITELLM_MASTER_KEY:?Export LITELLM_MASTER_KEY before running the live GPU test}"
 export LITELLM_MASTER_KEY
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-model=${1:-qwen}  # or qwen-plan
-[[ $model == qwen || $model == qwen-plan ]] || { echo "usage: $0 [qwen|qwen-plan]" >&2; exit 2; }
+model=${1:-qwen}  # or qwen-medium, qwen-plan
+[[ $model == qwen || $model == qwen-medium || $model == qwen-plan ]] ||
+  { echo "usage: $0 [qwen|qwen-medium|qwen-plan]" >&2; exit 2; }
 command -v opencode >/dev/null
 command -v jq >/dev/null
 

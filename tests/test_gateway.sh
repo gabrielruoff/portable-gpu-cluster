@@ -75,7 +75,7 @@ check_error() {
         "$(jq -r .error.message "$test_dir/response")"
 }
 
-for model in qwen qwen-plan; do
+for model in qwen qwen-medium qwen-plan; do
     for stream in false true; do
         check_error chat/completions "$stream" "$model" -H "Authorization: Bearer $LITELLM_MASTER_KEY"
         check_error messages "$stream" "$model" -H "x-api-key: $LITELLM_MASTER_KEY" -H 'anthropic-version: 2023-06-01'

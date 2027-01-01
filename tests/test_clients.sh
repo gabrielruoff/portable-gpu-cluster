@@ -14,6 +14,7 @@ for config in "$repo"/clients/*.json "$repo"/clients/*.yaml "$repo"/clients/*.ym
 done
 bash -n "$repo/clients/claude-code.sh"
 bash -n "$repo/scripts/e2e-opencode.sh"
+bash -n "$repo/scripts/eval-briefs.sh"
 
 # Any HTTP response means the listener is up, including an auth error.
 if curl -q --noproxy '*' --silent --max-time 3 --output /dev/null \

@@ -175,11 +175,11 @@ jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[0].stop == $end and
     .sessions[-1] == {start:$now, stop:null, profile:"h200-qwen38-27b", hourly:10}
 ' "$ledger" >/dev/null
-jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
+jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-medium", "qwen-plan"])
     and all(.[]; .limit.context == 50000) and .qwen.limit.output == 25000
     and .["qwen-plan"].limit.output == 25000' "$config/opencode.json" >/dev/null ||
     fail 'opencode.json models or context do not match CLIENT_CONTEXT'
-jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-plan"])
+jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-medium", "qwen-plan"])
     and .models["qwen-plan"].limit.context == 50000 and .models.qwen.limit.context == 50000' \
     "$HOME/.config/opencode/opencode.json" >/dev/null || fail 'global opencode.json was not synced'
 [[ -L $HOME/.config/opencode/opencode.json ]] || fail 'global opencode.json symlink was replaced'
