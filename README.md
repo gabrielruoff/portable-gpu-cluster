@@ -46,9 +46,9 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 | `qwen36-27b` | `Qwen/Qwen3.6-27B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
 | `qwen36-35b-a3b` | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
 | `qwen38-27b` | `Qwen/Qwen3.8-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
-| `h200-qwen38-27b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
+| `h200-qwen38-27b` (default; ~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
 | `h200-coder-next` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
-| `h200-qwen36-35b-a3b-1m` (default; ~$5.29/h, RunPod on-demand only; YaRN factor 4) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
+| `h200-qwen36-35b-a3b-1m` (~$5.29/h, RunPod on-demand only; YaRN factor 4) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
 
 ## Kill switches and budget
 
