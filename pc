@@ -184,10 +184,10 @@ if peers=$(tailscale status --json 2>/dev/null); then
     [[ -z $stale ]] ||
         die "tailnet already has an $stale pc-gpu device; delete it in the Tailscale admin console (Machines), then rerun pc up"
 fi
-profile=${2-h200-qwen36-35b-a3b-1m}
+profile=${2-h200-qwen38-27b}
 [[ $profile =~ ^[a-z0-9][a-z0-9-]*$ && -f $root/profiles/$profile.env ]] || die "unknown profile: $profile"
 [[ -r $config/env ]] || die "missing $config/env"
-unset PROFILE_WARNING
+unset PROFILE_WARNING CLIENT_CONTEXT
 # shellcheck source=/dev/null
 source "$root/profiles/$profile.env"
 [[ -z ${PROFILE_WARNING:-} ]] || echo "pc: warning: $PROFILE_WARNING" >&2
@@ -228,9 +228,11 @@ while :; do
 done
 record_session null
 pending=
-# OpenCode compacts against limit.context, so every model (qwen, qwen-plan) must match what vLLM serves.
+# OpenCode compacts against limit.context. It is what vLLM serves, unless the profile sets a lower CLIENT_CONTEXT
+# to compact earlier. Both models (qwen, qwen-plan) get the same value: they share one served model.
+client_context=${CLIENT_CONTEXT:-$MAX_MODEL_LEN}
 # Thinking tokens count against limit.output; cap it at half the context so small profiles keep room for input.
-models=$(jq -c --argjson len "$MAX_MODEL_LEN" '.provider["portable-cluster"].models
+models=$(jq -c --argjson len "$client_context" '.provider["portable-cluster"].models
     | map_values(.limit.context = $len | .limit.output = ([.limit.output, ($len / 2 | floor)] | min))' \
     "$root/clients/opencode.json") &&
     jq --argjson models "$models" '.provider["portable-cluster"].models = $models' \
@@ -243,7 +245,7 @@ for global in "$HOME/.config/opencode/opencode.json" "$HOME/.config/opencode/ope
     [[ -f $global ]] || continue
     if ! jq empty "$global" >/dev/null 2>&1; then
         # shortcut: jq cannot read JSONC comments or trailing commas; parse JSONC if this comes up often.
-        echo "pc: $global is not plain JSON; set limit.context to $MAX_MODEL_LEN in it by hand" >&2
+        echo "pc: $global is not plain JSON; set limit.context to $client_context in it by hand" >&2
     elif jq -e '.provider["portable-cluster"].models.qwen' "$global" >/dev/null; then
         jq --argjson models "${models:-null}" '.provider["portable-cluster"].models += $models' \
             "$global" > "$config/opencode-global.tmp" && cat "$config/opencode-global.tmp" > "$global" &&

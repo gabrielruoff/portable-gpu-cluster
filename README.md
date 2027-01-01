@@ -33,7 +33,7 @@ Run these commands from the repository root. `pc up` provisions billable GPU cap
 | Command | What it does |
 | --- | --- |
 | `./pc up` | Starts the default profile and waits for vLLM to become ready. |
-| `./pc up qwen36-27b` | Starts a session with the specified profile. |
+| `./pc up qwen38-27b` | Starts a session with the specified profile. |
 | `./pc status` | Shows cluster state, profile, uptime, and estimated spend. |
 | `./pc logs` | Streams the SkyPilot job logs. |
 | `./pc down` | Logs the node out of Tailscale and tears down the cluster. |
@@ -43,12 +43,12 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 | Profile | Hugging Face model | GPU | Context limit |
 | --- | --- | --- | --- |
 | `coder-next` (~$2.49/h, half the H200's price) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 65,536 tokens |
-| `qwen36-27b` | `Qwen/Qwen3.6-27B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
-| `qwen36-35b-a3b` | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × L40S (48 GB) | 32,768 tokens |
+| `qwen36-27b-pro6000` | `Qwen/Qwen3.6-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
 | `qwen38-27b` | `Qwen/Qwen3.8-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
-| `h200-qwen38-27b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
+| `h200-qwen38-27b` (default; ~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
 | `h200-coder-next` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
-| `h200-qwen36-35b-a3b-1m` (default; ~$5.29/h, RunPod on-demand only; YaRN factor 4) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
+| `h200-qwen36-35b-a3b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 262,144 tokens (OpenCode compacts against 200,000) |
+| `h200-qwen36-35b-a3b-1m` (~$5.29/h, RunPod on-demand only; YaRN factor 4, which may cost quality at every prompt length) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
 
 ## Kill switches and budget
 
@@ -58,7 +58,7 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 
 ## Client setup
 
-Clients use model `qwen` (or `qwen-plan` for planning: the same served model with `reasoning_effort` `xhigh` instead of `low`, which only Qwen3.8 profiles act on) and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
+Clients use model `qwen` (or `qwen-plan` for planning: the same served model with `reasoning_effort` `xhigh` instead of `low`, which only Qwen3.8 profiles act on) and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. On both, the gateway passes any earlier thinking a client replays on to vLLM, and sets `preserve_thinking` on every request, for every profile. Qwen3.6 then keeps its earlier reasoning in view, which its template drops by default; Qwen3.8's template already keeps it by default; Coder-Next has no thinking and ignores both. Replayed thinking counts against the context window. The setting is the same on every request because changing it mid-conversation on Qwen3.6 re-renders every past answer and forces a full prefill. On Qwen3.6, a client that does not replay thinking gets an empty `<think>` block before each past answer; it can send `chat_template_kwargs: {"preserve_thinking": false}` to turn that off. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
 
 ## Troubleshooting
 
