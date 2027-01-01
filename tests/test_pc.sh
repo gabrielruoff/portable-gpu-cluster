@@ -175,7 +175,7 @@ jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[-1] == {start:$now, stop:null, profile:"h200-qwen36-35b-a3b-1m", hourly:10}
 ' "$ledger" >/dev/null
 jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
-    and all(.[]; .limit.context == 65536) and .qwen.limit.output == 4096
+    and all(.[]; .limit.context == 65536) and .qwen.limit.output == 32768
     and .["qwen-plan"].limit.output == 32768' "$config/opencode.json" >/dev/null ||
     fail 'opencode.json models or context do not match MAX_MODEL_LEN'
 jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-plan"])

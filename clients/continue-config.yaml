@@ -12,4 +12,4 @@ models:
     capabilities: [tool_use]
     defaultCompletionOptions:
       contextLength: 32768
-      maxTokens: 4096
+      maxTokens: 16384
