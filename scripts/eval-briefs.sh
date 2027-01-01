@@ -35,7 +35,9 @@ tasks='060dd81 tests/test_gateway_hook.sh
 0e61b66 tests/test_pc.sh
 95a05bb tests/test_pc.sh
 90f96a7 tests/test_pc.sh'
-if [[ -n ${EVAL_TASKS-} ]]; then tasks=$(grep -E "^(${EVAL_TASKS// /|}) " <<<"$tasks"); fi
+if [[ -n ${EVAL_TASKS-} ]]; then
+  tasks=$(grep -E "^(${EVAL_TASKS// /|}) " <<<"$tasks") || { echo "eval-briefs: EVAL_TASKS matches no task" >&2; exit 1; }
+fi
 
 for tool in git jq opencode timeout litellm; do
   command -v "$tool" >/dev/null || { echo "eval-briefs: $tool is not on PATH" >&2; exit 1; }
@@ -110,7 +112,7 @@ cleanup() {
   printf 'The cluster is still up and billing. Run ./pc down now unless you are starting the next stage.\n'
 }
 trap cleanup EXIT
-trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null || true; wait; exit 130' INT TERM
+trap 'kill ${pids[@]+"${pids[@]}"} 2>/dev/null || true; wait; exit 130' INT TERM HUP
 
 if $dry; then
   while read -r sha tests; do
@@ -171,7 +173,7 @@ oc() {  # oc <id> <dir> <opencode run arguments>: one capped model run, events i
   child=$!
   wait "$child" || status=$?
   child=
-  if jq -R 'fromjson? | select(.type == "error")' "$work/$id.jsonl" | grep -q .; then status=1; fi
+  if jq -Re 'fromjson? | select(.type == "error")' "$work/$id.jsonl" >/dev/null; then status=1; fi
   case "$status" in 0) oc_status=ok ;; 124|137) oc_status='timeout' ;; *) oc_status=error ;; esac
 }
 
@@ -212,7 +214,7 @@ You cannot ask questions. Write the brief to $plans/pc-$id-brief.md."
   oc "$id" "$wt" --model "portable-cluster/$model" "$prompt"
   secs=$((SECONDS - start))
   run=$(metrics "$work/$id.jsonl")
-  git -C "$wt" add -A && git -C "$wt" diff --cached >"$work/$id.diff"
+  git -C "$wt" add -A && git -C "$wt" diff --cached "$sha^" >"$work/$id.diff"
   for f in $tests; do git -C "$repo" show "$sha:$f" >"$wt/$f"; done
   if (cd "$wt" && for f in $tests; do timeout 300 bash "$f" || exit 1; done) >"$work/$id.score" 2>&1; then
     result=pass
@@ -231,8 +233,9 @@ done
 printf '%s runs, %s at a time. Logs: %s\n' "${#matrix[@]}" "$jobs" "$work"
 for ((w = 0; w < jobs; w++)); do
   (
-    trap 'if [[ -n $child ]]; then kill "$child" 2>/dev/null; wait "$child"; fi; exit 143' INT TERM
-    for ((i = w; i < ${#matrix[@]}; i += jobs)); do
+    trap 'if [[ -n $child ]]; then kill "$child" 2>/dev/null; wait "$child"; fi; exit 143' INT TERM HUP
+    for i in "${!matrix[@]}"; do
+      mkdir "$work/claim.$i" 2>/dev/null || continue  # another worker has this row
       # shellcheck disable=SC2086
       run_one ${matrix[$i]} || echo "eval-briefs: run ${matrix[$i]} did not finish" >&2
     done

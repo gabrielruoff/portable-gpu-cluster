@@ -28,6 +28,7 @@ From Claude Code, `/brief <request>` loads the same skill, so Claude writes the 
 Link the skill and the command into your home directory once, from the repo root. OpenCode reads `~/.claude/skills` too, so one skill link serves both tools, and OpenCode 2.7.0 follows both links.
 
 ```sh
+mkdir -p ~/.claude/skills ~/.config/opencode/command
 ln -s "$PWD/clients/skills/brief" ~/.claude/skills/brief
 ln -s "$PWD/clients/command/brief.md" ~/.config/opencode/command/brief.md
 ```
@@ -41,7 +42,7 @@ tmp=$(mktemp) &&
 rm -f "$tmp"
 ```
 
-`scripts/eval-briefs.sh` measures whether this helps, on five past commits of this repo scored by each commit's own tests. `scripts/eval-briefs.sh --dry-run a` prints the run matrix without calling the model. Stage `a` runs the bare request at `qwen`, `qwen-medium` and `qwen-plan`; stage `b <alias>` runs a Qwen-written and a Claude-written brief ([eval-briefs/](../scripts/eval-briefs)) at that alias. It needs the cluster up and bills GPU time for up to four hours a stage; it never starts or stops the cluster, so run `./pc down` afterwards.
+`scripts/eval-briefs.sh` measures whether this helps, on five past commits of this repo scored by each commit's own tests. `scripts/eval-briefs.sh --dry-run a` prints the run matrix without calling the model. Stage `a` runs the bare request at `qwen`, `qwen-medium` and `qwen-plan`; stage `b <alias>` runs a Qwen-written and a Claude-written brief ([eval-briefs/](../scripts/eval-briefs)) at that alias. It needs the cluster up and bills GPU time for about four hours a stage; it never starts or stops the cluster, so run `./pc down` afterwards.
 
 ## Zed
 
