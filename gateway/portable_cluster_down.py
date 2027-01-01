@@ -16,6 +16,10 @@ class ClusterDown(CustomLogger):
     async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
         effort = REASONING_EFFORT.get(data.get("model"))
         if effort:
+            # The alias picks the effort. A client's own top-level one (an opencode variant, an Anthropic thinking
+            # budget) reaches the chat template with OpenAI's names, and Qwen3.8's rejects "high" with a 400.
+            data.pop("reasoning_effort", None)
+            data.pop("thinking", None)
             extra = data.get("extra_body") or {}
             client = {**(data.get("chat_template_kwargs") or {}), **(extra.pop("chat_template_kwargs", None) or {})}
             data["chat_template_kwargs"] = {"reasoning_effort": effort, "preserve_thinking": True, **client}
