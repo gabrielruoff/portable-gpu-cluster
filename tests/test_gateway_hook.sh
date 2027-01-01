@@ -58,9 +58,10 @@ async def main():
         {"role": "assistant", "content": "a", "reasoning_content": "plan"},
         {"role": "assistant", "content": "b", "reasoning": "kept", "reasoning_content": "other"},
         {"role": "assistant", "content": "c"},
+        {"role": "assistant", "content": "d", "reasoning_content": [{"type": "text", "text": "not a string"}]},
         user,
     ])
-    assert [m.get("reasoning") for m in sent["messages"]] == [None, "plan", "kept", None, None], sent
+    assert [m.get("reasoning") for m in sent["messages"]] == [None, "plan", "kept", None, None, None], sent
     assert sent["chat_template_kwargs"] == {"reasoning_effort": "low", "preserve_thinking": True}, sent
 
     # Claude Code: thinking blocks, with a tool call and alone.
@@ -76,11 +77,12 @@ async def main():
     assert sent["messages"][1]["tool_calls"][0]["id"] == "t1" and sent["messages"][3]["content"] == "", sent
     assert sent["chat_template_kwargs"] == {"reasoning_effort": "xhigh", "preserve_thinking": True}, sent
 
-    # No replayed thinking: leave preserve_thinking to the model's template.
+    # No replayed thinking: preserve_thinking stays on, so it never changes within a conversation.
     plain = [user, {"role": "assistant", "content": "a"}, user]
     for call, params in ((chat, {}), (anthropic, {"max_tokens": 8})):
         sent = await send(call, plain, **params)
-        assert sent["chat_template_kwargs"] == {"reasoning_effort": "low"}, sent
+        assert sent["chat_template_kwargs"] == {"reasoning_effort": "low", "preserve_thinking": True}, sent
+        assert all("reasoning" not in m for m in sent["messages"]), sent
 
     # A client's own setting wins.
     sent = await send(chat, [user, {"role": "assistant", "content": "a", "reasoning_content": "plan"}, user],
