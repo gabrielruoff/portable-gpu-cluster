@@ -84,8 +84,9 @@ async def main():
         assert sent["chat_template_kwargs"] == {"reasoning_effort": "low", "preserve_thinking": True}, sent
         assert all("reasoning" not in m for m in sent["messages"]), sent
 
-    # A client's own top-level effort never reaches vLLM: Qwen3.8's template rejects OpenAI's "high".
+    # A client's own effort, top-level or in a literal extra_body, never reaches vLLM: Qwen3.8's template rejects OpenAI's "high".
     for call, params in ((chat, {"reasoning_effort": "high"}),
+                         (chat, {"extra_body": {"reasoning_effort": "high", "thinking": {"type": "enabled"}}}),
                          (anthropic, {"max_tokens": 8, "thinking": {"type": "enabled", "budget_tokens": 32000}})):
         sent = await send(call, plain, alias="qwen-plan", **params)
         assert "reasoning_effort" not in sent and "thinking" not in sent, sent
