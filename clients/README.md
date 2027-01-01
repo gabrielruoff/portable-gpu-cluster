@@ -9,11 +9,37 @@ LITELLM_MASTER_KEY="$(. "$HOME/.config/portable-cluster/env" && printf '%s' "${L
 
 ## OpenCode
 
-`pc up` writes `~/.config/portable-cluster/opencode.json` from the [opencode.json](opencode.json) template, with `limit.context` set to the profile's `CLIENT_CONTEXT`, or its `MAX_MODEL_LEN` when it sets none. OpenCode compacts against that limit. A profile sets a lower `CLIENT_CONTEXT` to compact before the model's quality drops; a limit close to the size of the base prompt makes OpenCode compact over and over. From the project you want to edit, run `OPENCODE_CONFIG="$HOME/.config/portable-cluster/opencode.json" opencode --standalone`. The config already selects `portable-cluster/qwen`. Pick `portable-cluster/qwen-plan` in the model selector (`/models`) for deep-thinking planning; both run on the same served model, so switching needs no `pc up`. `--standalone` makes OpenCode use your shell's environment (`LITELLM_MASTER_KEY`) instead of the background service. To use it from a plain `opencode` (and resume sessions with `opencode -c`), merge the `portable-cluster` provider into `~/.config/opencode/opencode.json` with `"apiKey": "{file:~/.config/portable-cluster/litellm_key}"` and write the key to that file with mode 600, because the background service does not see your shell's `LITELLM_MASTER_KEY`. Once the provider is there, `pc up` also adds both models to it and updates their `limit.context`; run `opencode service restart` afterwards so the background service loads the change. `pc up` edits the file in place, so a symlinked config stays a link. It cannot read comments or trailing commas, so for an `opencode.jsonc` or a commented file it prints a warning and you set `limit.context` by hand. Without it, a session started with `--standalone` must be resumed with `--standalone`, or it fails with "portable-cluster/qwen is not available in this session's location". The snippet uses the provider format accepted by OpenCode 2.6.4.
+`pc up` writes `~/.config/portable-cluster/opencode.json` from the [opencode.json](opencode.json) template, with `limit.context` set to the profile's `CLIENT_CONTEXT`, or its `MAX_MODEL_LEN` when it sets none. OpenCode compacts against that limit. A profile sets a lower `CLIENT_CONTEXT` to compact before the model's quality drops; a limit close to the size of the base prompt makes OpenCode compact over and over. From the project you want to edit, run `OPENCODE_CONFIG="$HOME/.config/portable-cluster/opencode.json" opencode --standalone`. The config already selects `portable-cluster/qwen`. The Plan agent is pinned to `portable-cluster/qwen-plan` (deep thinking), so switching to Plan switches the effort; `portable-cluster/qwen-medium` is in the model selector (`/models`). All three run on the same served model, so switching needs no `pc up`. `--standalone` makes OpenCode use your shell's environment (`LITELLM_MASTER_KEY`) instead of the background service. To use it from a plain `opencode` (and resume sessions with `opencode -c`), merge the `portable-cluster` provider into `~/.config/opencode/opencode.json` with `"apiKey": "{file:~/.config/portable-cluster/litellm_key}"` and write the key to that file with mode 600, because the background service does not see your shell's `LITELLM_MASTER_KEY`. Once the provider is there, `pc up` also adds the three models to it and updates their `limit.context`; run `opencode service restart` afterwards so the background service loads the change. `pc up` edits the file in place, so a symlinked config stays a link. It cannot read comments or trailing commas, so for an `opencode.jsonc` or a commented file it prints a warning and you set `limit.context` by hand. Without it, a session started with `--standalone` must be resumed with `--standalone`, or it fails with "portable-cluster/qwen is not available in this session's location". The snippet uses the provider format accepted by OpenCode 2.6.4.
 
 With LiteLLM and the GPU already running, run `scripts/e2e-opencode.sh` from the repo root. It starts three independent OpenCode Plan sessions in parallel. Each reads a different file in this repo and returns a summary. The script prints the log directory and exits unsuccessfully if any session fails its read or response check.
 
 Run `tests/test_clients.sh` to parse the snippets and check Bash syntax. It uses the macOS Ruby YAML parser and jq. If port 4000 responds, the test also sends one OpenCode prompt through LiteLLM.
+
+### Briefs
+
+Qwen does better work from a request that names the files, the check command and what is out of scope than from one line. The [brief](skills/brief/SKILL.md) skill turns a one-line request into such a brief after reading the repository.
+
+1. In OpenCode, run `/brief <request>`. The command selects the Plan agent, which reads the repository and writes `~/.opencode/plan/<slug>.md`, the only directory the Plan agent's write tool accepts. It may ask up to three questions first.
+2. Read the brief and correct it.
+3. Start a new Build session with `Do ~/.opencode/plan/<slug>.md`. The brief ends with its own check and stop rule. There is no command for this step: headless `opencode run` does not expand slash commands, and there the brief itself is the prompt (`opencode run ... "$(cat ~/.opencode/plan/<slug>.md)"`).
+
+From Claude Code, `/brief <request>` loads the same skill, so Claude writes the brief and Qwen implements it. Use this for work Qwen plans badly.
+
+Link the skill and the command into your home directory once, from the repo root. OpenCode reads `~/.claude/skills` too, so one skill link serves both tools, and OpenCode 2.7.0 follows both links.
+
+```sh
+ln -s "$PWD/clients/skills/brief" ~/.claude/skills/brief
+ln -s "$PWD/clients/command/brief.md" ~/.config/opencode/command/brief.md
+```
+
+A plain `opencode` reads `~/.config/opencode/opencode.json`, not the file `pc up` writes, so pin the Plan agent there as well. This rewrites the file without comments, and needs plain JSON:
+
+```sh
+jq '.agent.plan.model = "portable-cluster/qwen-plan"' ~/.config/opencode/opencode.json > /tmp/opencode.json &&
+  cat /tmp/opencode.json > ~/.config/opencode/opencode.json && opencode service restart
+```
+
+`scripts/eval-briefs.sh` measures whether this helps, on five past commits of this repo scored by each commit's own tests. `scripts/eval-briefs.sh --dry-run a` prints the run matrix without calling the model. Stage `a` runs the bare request at `qwen`, `qwen-medium` and `qwen-plan`; stage `b <alias>` runs a Qwen-written and a Claude-written brief ([eval-briefs/](../scripts/eval-briefs)) at that alias. It needs the cluster up and bills GPU time for up to four hours a stage; it never starts or stops the cluster, so run `./pc down` afterwards.
 
 ## Zed
 

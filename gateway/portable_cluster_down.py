@@ -5,7 +5,7 @@ from litellm.types.utils import CallTypes
 
 # Set here, not as extra_body in litellm.yaml: LiteLLM lets a client's chat_template_kwargs replace that whole dict.
 # Models whose chat template lacks reasoning_effort (Coder-Next, Qwen3.6) ignore it.
-REASONING_EFFORT = {"qwen": "low", "qwen-plan": "xhigh"}
+REASONING_EFFORT = {"qwen": "low", "qwen-medium": "medium", "qwen-plan": "xhigh"}
 # preserve_thinking: Qwen3.6 is trained to reread its own thinking; without it agents forget their plan and stop closing <think>.
 # Sent on every request, not only those that replay thinking: on Qwen3.6 it changes how every past answer is
 # rendered, so a value that changed within a conversation would miss vLLM's prefix cache for the whole history.

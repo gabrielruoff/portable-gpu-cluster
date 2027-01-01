@@ -229,7 +229,7 @@ done
 record_session null
 pending=
 # OpenCode compacts against limit.context. It is what vLLM serves, unless the profile sets a lower CLIENT_CONTEXT
-# to compact earlier. Both models (qwen, qwen-plan) get the same value: they share one served model.
+# to compact earlier. Every alias (qwen, qwen-medium, qwen-plan) gets the same value: they share one served model.
 client_context=${CLIENT_CONTEXT:-$MAX_MODEL_LEN}
 # Thinking tokens count against limit.output; cap it at half the context so small profiles keep room for input.
 models=$(jq -c --argjson len "$client_context" '.provider["portable-cluster"].models
