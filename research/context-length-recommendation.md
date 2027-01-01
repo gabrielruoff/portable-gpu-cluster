@@ -2,6 +2,8 @@
 
 Date: 2026-12-31. Research only: nothing launched, no config changed. Labels: **[measured]** = read from this repo's live runs, the local opencode database, or the ledger. **[source]** = read in the model card, config or source code. **[third-party]** = published by others, not reproduced. **[inferred]** = my reasoning.
 
+> Update 2026-12-31: the `pc` default is now `h200-qwen38-27b` (Qwen3.8-27B, native 262,144, no YaRN). This document was written while `h200-qwen36-35b-a3b-1m` was the default and served; "today", "current server" and the proposed default change below refer to that profile. With the new default, `pc` writes `limit.context` 262,144 (opencode compacts at 222,823), and Qwen3.8 acts on `reasoning_effort`, so `qwen` and `qwen-plan` now differ (section 5).
+
 ## 1. Recommendation
 
 Go back to the native window, drop YaRN, and let opencode compact a little earlier than the server requires. Use the same numbers for both aliases.
@@ -114,7 +116,7 @@ Compacting at 170,000 stays above that floor and within the 200K regime Qwen tes
 ### How opencode behaves (2.7.0) [source]
 
 - It compacts at `limit.context` minus 15%, with at least 16,000 tokens kept free. Past sessions on the 65,536 profile fit this: they compacted at about 49k.
-- At today's 1,010,000 it would compact at 858,500, so **compaction is effectively off**.
+- At the 1M profile's 1,010,000 it would compact at 858,500, so **compaction is effectively off**.
 - It also shrinks the requested output to fit its own window. At the 170,000 trigger about 28,000 output tokens remain under a 200,000 limit, slightly under the 32,768 cap.
 
 | `limit.context` | Compacts at | Turns between compactions, at this session's 1.5k tokens per turn [inferred] |
