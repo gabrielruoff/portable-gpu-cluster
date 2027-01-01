@@ -48,7 +48,8 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 | `qwen38-27b` | `Qwen/Qwen3.8-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
 | `h200-qwen38-27b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
 | `h200-coder-next` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
-| `h200-qwen36-35b-a3b-1m` (default; ~$5.29/h, RunPod on-demand only; YaRN factor 4) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
+| `h200-qwen36-35b-a3b` (default; ~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 262,144 tokens (OpenCode compacts against 200,000) |
+| `h200-qwen36-35b-a3b-1m` (~$5.29/h, RunPod on-demand only; YaRN factor 4, which may cost quality at every prompt length) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
 
 ## Kill switches and budget
 
@@ -58,7 +59,7 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 
 ## Client setup
 
-Clients use model `qwen` (or `qwen-plan` for planning: the same served model with `reasoning_effort` `xhigh` instead of `low`, which only Qwen3.8 profiles act on) and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
+Clients use model `qwen` (or `qwen-plan` for planning: the same served model with `reasoning_effort` `xhigh` instead of `low`, which only Qwen3.8 profiles act on). The gateway also passes each assistant message's replayed thinking on to vLLM and sets `preserve_thinking`, so Qwen3.6 keeps its earlier reasoning in view and authenticate with `LITELLM_MASTER_KEY`. The local gateway serves OpenAI Chat Completions at `/v1/chat/completions` and Anthropic Messages at `/v1/messages`. See the setup instructions for opencode, Zed, Continue, Aider, and Claude Code-style tools in [clients/README.md](clients/README.md).
 
 ## Troubleshooting
 

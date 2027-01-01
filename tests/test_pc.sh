@@ -18,10 +18,11 @@ VLLM_API_KEY=stub-vllm
 TS_AUTHKEY=stub-tailscale
 RUNPOD_API_KEY=stub-runpod
 EOF
-cat > "$tmp/repo/profiles/h200-qwen36-35b-a3b-1m.env" <<'EOF'
+cat > "$tmp/repo/profiles/h200-qwen36-35b-a3b.env" <<'EOF'
 MODEL_ID=stub/coder-next
 GPUS='{RTX-PRO-6000:1,H100-NVL:1}'
 MAX_MODEL_LEN=65536
+CLIENT_CONTEXT=50000
 VLLM_EXTRA_ARGS='--max-num-seqs 4'
 HOURLY_EST=10
 PROFILE_WARNING='stub warning'
@@ -123,12 +124,12 @@ jq -n --argjson m "$month" \
         {start:($m-7200),stop:($m-3600),profile:"test",hourly:1000},
         {start:($m-3600),stop:($m+3600),profile:"test",hourly:10},
         {start:($m+3600),stop:($m+10800),profile:"test",hourly:10},
-        {start:($m+10800),stop:null,profile:"h200-qwen36-35b-a3b-1m",hourly:10}
+        {start:($m+10800),stop:null,profile:"h200-qwen36-35b-a3b",hourly:10}
     ]}' > "$ledger"
 touch "$TEST_DIR/up"
 output=$("$pc" status)
 contains "$output" 'State: UP'
-contains "$output" 'Profile: h200-qwen36-35b-a3b-1m'
+contains "$output" 'Profile: h200-qwen36-35b-a3b'
 contains "$output" 'Uptime: 1h 00m 00s'
 contains "$output" "Session: \$10.00"
 contains "$output" "Month: \$40.00"
@@ -164,22 +165,22 @@ mkdir -p "$HOME/.config/opencode"
 echo '{"provider":{"portable-cluster":{"options":{"apiKey":"keep"},"models":{"qwen":{"limit":{"context":1}},"mine":{}}}}}' \
     > "$tmp/dotfiles-opencode.json"
 ln -sf "$tmp/dotfiles-opencode.json" "$HOME/.config/opencode/opencode.json"
-output=$(PROFILE_WARNING=leaked "$pc" up 2>&1)
-contains "$output" 'h200-qwen36-35b-a3b-1m ready'
+output=$(PROFILE_WARNING=leaked CLIENT_CONTEXT=1 "$pc" up 2>&1)
+contains "$output" 'h200-qwen36-35b-a3b ready'
 contains "$output" 'pc: warning: stub warning'
 [[ $output != *leaked* ]] || fail 'PROFILE_WARNING leaked in from the environment'
 [[ $(head -n 2 "$TEST_DIR/sky.log") == $'status --refresh -o json pc\ncost-report --days 0 -o json' ]] ||
     fail 'expected a state refresh before reading cost history'
 jq -e --argjson now "$TEST_NOW" --argjson end "$ended" '
     .sessions[0].stop == $end and
-    .sessions[-1] == {start:$now, stop:null, profile:"h200-qwen36-35b-a3b-1m", hourly:10}
+    .sessions[-1] == {start:$now, stop:null, profile:"h200-qwen36-35b-a3b", hourly:10}
 ' "$ledger" >/dev/null
 jq -e '.provider["portable-cluster"].models | (keys == ["qwen", "qwen-plan"])
-    and all(.[]; .limit.context == 65536) and .qwen.limit.output == 32768
-    and .["qwen-plan"].limit.output == 32768' "$config/opencode.json" >/dev/null ||
-    fail 'opencode.json models or context do not match MAX_MODEL_LEN'
+    and all(.[]; .limit.context == 50000) and .qwen.limit.output == 25000
+    and .["qwen-plan"].limit.output == 25000' "$config/opencode.json" >/dev/null ||
+    fail 'opencode.json models or context do not match CLIENT_CONTEXT'
 jq -e '.provider["portable-cluster"] | .options.apiKey == "keep" and (.models | keys == ["mine", "qwen", "qwen-plan"])
-    and .models["qwen-plan"].limit.context == 65536 and .models.qwen.limit.context == 65536' \
+    and .models["qwen-plan"].limit.context == 50000 and .models.qwen.limit.context == 50000' \
     "$HOME/.config/opencode/opencode.json" >/dev/null || fail 'global opencode.json was not synced'
 [[ -L $HOME/.config/opencode/opencode.json ]] || fail 'global opencode.json symlink was replaced'
 contains "$("$pc" logs)" 'stub logs'
@@ -226,7 +227,7 @@ if grep -q '^ssh ' "$TEST_DIR/sky.log"; then fail 'down tried SSH against an abs
 cp "$TEST_DIR/open-ledger.json" "$ledger"
 jq -n --argjson start "$started" --argjson end "$ended" \
     '[{name:"other",usage_intervals:[[$start,$end]]}]' > "$TEST_DIR/cost.json"
-contains "$("$pc" up)" 'h200-qwen36-35b-a3b-1m ready'
+contains "$("$pc" up)" 'h200-qwen36-35b-a3b ready'
 jq -e '.sessions[0].stop == .sessions[0].start + 8 * 3600' "$ledger" >/dev/null
 "$pc" down
 
@@ -247,7 +248,7 @@ if output=$("$pc" up 2>&1); then fail 'up launched with a stale pc-gpu device'; 
 contains "$output" 'tailnet already has an offline pc-gpu device'
 if grep -q '^launch ' "$TEST_DIR/sky.log"; then fail 'stale pc-gpu check ran after launch'; fi
 echo '{"Peer":{"b":{"DNSName":"pc-gpu-1.tail.ts.net.","Online":true}}}' > "$TEST_DIR/tailscale.json"
-contains "$("$pc" up)" 'h200-qwen36-35b-a3b-1m ready'
+contains "$("$pc" up)" 'h200-qwen36-35b-a3b ready'
 "$pc" down
 rm -f "$TEST_DIR/tailscale.json"
 

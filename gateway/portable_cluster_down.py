@@ -13,7 +13,12 @@ class ClusterDown(CustomLogger):
         if effort:
             extra = data.get("extra_body") or {}
             client = {**(data.get("chat_template_kwargs") or {}), **(extra.pop("chat_template_kwargs", None) or {})}
-            data["chat_template_kwargs"] = {"reasoning_effort": effort, **client}
+            # Qwen3.6 is trained to reread its own thinking; without it agents forget their plan and stop closing <think>.
+            data["chat_template_kwargs"] = {"reasoning_effort": effort, "preserve_thinking": True, **client}
+            # Clients replay thinking as reasoning_content (the name LiteLLM hands out); vLLM only reads "reasoning".
+            for message in data.get("messages") or []:
+                if isinstance(message, dict) and message.get("role") == "assistant" and message.get("reasoning_content"):
+                    message.setdefault("reasoning", message.pop("reasoning_content"))
         return data
 
     async def async_post_call_failure_hook(
