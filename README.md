@@ -45,9 +45,9 @@ To change models, run `./pc down` before starting the new profile. Manual teardo
 | `coder-next` (~$2.49/h, half the H200's price) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 65,536 tokens |
 | `qwen36-27b-pro6000` | `Qwen/Qwen3.6-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
 | `qwen38-27b` | `Qwen/Qwen3.8-27B-FP8` | 1 × RTX PRO 6000 Blackwell (96 GB) | 131,072 tokens |
-| `h200-qwen38-27b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
+| `h200-qwen38-27b` (default; ~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.8-27B-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
 | `h200-coder-next` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3-Coder-Next-FP8` | 1 × H200 (141 GB) | 262,144 tokens |
-| `h200-qwen36-35b-a3b` (default; ~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 262,144 tokens (OpenCode compacts against 200,000) |
+| `h200-qwen36-35b-a3b` (~$5.29/h, RunPod on-demand only) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 262,144 tokens (OpenCode compacts against 200,000) |
 | `h200-qwen36-35b-a3b-1m` (~$5.29/h, RunPod on-demand only; YaRN factor 4, which may cost quality at every prompt length) | `Qwen/Qwen3.6-35B-A3B-FP8` | 1 × H200 (141 GB) | 1,010,000 tokens |
 
 ## Kill switches and budget
