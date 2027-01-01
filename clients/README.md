@@ -35,8 +35,10 @@ ln -s "$PWD/clients/command/brief.md" ~/.config/opencode/command/brief.md
 A plain `opencode` reads `~/.config/opencode/opencode.json`, not the file `pc up` writes, so pin the Plan agent there as well. This rewrites the file without comments, and needs plain JSON:
 
 ```sh
-jq '.agent.plan.model = "portable-cluster/qwen-plan"' ~/.config/opencode/opencode.json > /tmp/opencode.json &&
-  cat /tmp/opencode.json > ~/.config/opencode/opencode.json && opencode service restart
+tmp=$(mktemp) &&
+  jq '.agent.plan.model = "portable-cluster/qwen-plan"' ~/.config/opencode/opencode.json > "$tmp" &&
+  cat "$tmp" > ~/.config/opencode/opencode.json && opencode service restart
+rm -f "$tmp"
 ```
 
 `scripts/eval-briefs.sh` measures whether this helps, on five past commits of this repo scored by each commit's own tests. `scripts/eval-briefs.sh --dry-run a` prints the run matrix without calling the model. Stage `a` runs the bare request at `qwen`, `qwen-medium` and `qwen-plan`; stage `b <alias>` runs a Qwen-written and a Claude-written brief ([eval-briefs/](../scripts/eval-briefs)) at that alias. It needs the cluster up and bills GPU time for up to four hours a stage; it never starts or stops the cluster, so run `./pc down` afterwards.

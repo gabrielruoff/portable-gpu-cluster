@@ -160,6 +160,8 @@ printf '#!/bin/sh\necho "sky is disabled during the eval" >&2\nexit 1\n' >"$work
 chmod +x "$work/bin/sky"
 
 child=
+oc_status=
+# Sets oc_status. Call it without $(...), which would hide child from the worker's trap.
 oc() {  # oc <id> <dir> <opencode run arguments>: one capped model run, events in $work/<id>.jsonl
   local id=$1 dir=$2 status=0
   shift 2
@@ -170,7 +172,7 @@ oc() {  # oc <id> <dir> <opencode run arguments>: one capped model run, events i
   wait "$child" || status=$?
   child=
   if jq -R 'fromjson? | select(.type == "error")' "$work/$id.jsonl" | grep -q .; then status=1; fi
-  case "$status" in 0) echo ok ;; 124|137) echo timeout ;; *) echo error ;; esac
+  case "$status" in 0) oc_status=ok ;; 124|137) oc_status='timeout' ;; *) oc_status=error ;; esac
 }
 
 metrics() {  # turns, input tokens and output tokens (thinking included) summed over turns, tab-separated
@@ -180,7 +182,7 @@ metrics() {  # turns, input tokens and output tokens (thinking included) summed 
 
 run_one() {  # one line of the matrix
   local arm=$1 model=$2 sha=$3 rep=$4 id="$stage-$1-$2-$3-$4"
-  local wt="$work/$id.wt" subject prompt status result=fail start secs=0 f tests
+  local wt="$work/$id.wt" subject prompt result=fail start secs=0 f tests
   local run=$'0\t0\t0' plan=$'0\t0\t0\t0'
   record() {
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$stage" "$arm" "$model" "$sha" "$rep" \
@@ -194,20 +196,20 @@ run_one() {  # one line of the matrix
     bare) prompt=$subject ;;
     claude-brief) brief_files "$briefs" "$sha"; prompt=$(join_briefs "${found[@]}") ;;
     qwen-brief)
-      rm -f "$plans/pc-$id.md" "$plans/pc-$id"-[0-9].md
+      rm -f "$plans/pc-$id-brief.md" "$plans/pc-$id-brief"-[0-9].md
       start=$SECONDS
       # No --model: the plan agent runs on the model the config pins for it.
-      status=$(oc "$id.plan" "$wt" --agent plan "Load the \`brief\` skill and apply it to: $subject
-You cannot ask questions. Write the brief to $plans/pc-$id.md.")
+      oc "$id.plan" "$wt" --agent plan "Load the \`brief\` skill and apply it to: $subject
+You cannot ask questions. Write the brief to $plans/pc-$id-brief.md."
       plan="$(metrics "$work/$id.plan.jsonl")"$'\t'"$((SECONDS - start))"
-      brief_files "$plans" "pc-$id"
-      if (( ${#found[@]} == 0 )); then record fail "no-brief-$status"; return; fi
+      brief_files "$plans" "pc-$id-brief"
+      if (( ${#found[@]} == 0 )); then record fail "no-brief-$oc_status"; return; fi
       prompt=$(join_briefs "${found[@]}")
       mv "${found[@]}" "$work/"
       ;;
   esac
   start=$SECONDS
-  status=$(oc "$id" "$wt" --model "portable-cluster/$model" "$prompt")
+  oc "$id" "$wt" --model "portable-cluster/$model" "$prompt"
   secs=$((SECONDS - start))
   run=$(metrics "$work/$id.jsonl")
   git -C "$wt" add -A && git -C "$wt" diff --cached >"$work/$id.diff"
@@ -215,7 +217,7 @@ You cannot ask questions. Write the brief to $plans/pc-$id.md.")
   if (cd "$wt" && for f in $tests; do timeout 300 bash "$f" || exit 1; done) >"$work/$id.score" 2>&1; then
     result=pass
   fi
-  record "$result" "$status"
+  record "$result" "$oc_status"
 }
 
 [[ -s $results ]] || printf 'time\tstage\tarm\tmodel\ttask\trep\tresult\trun\tturns\ttokens_in\ttokens_out\twall_s\tplan_turns\tplan_tokens_in\tplan_tokens_out\tplan_wall_s\n' >"$results"
@@ -229,7 +231,7 @@ done
 printf '%s runs, %s at a time. Logs: %s\n' "${#matrix[@]}" "$jobs" "$work"
 for ((w = 0; w < jobs; w++)); do
   (
-    trap 'if [[ -n $child ]]; then kill "$child" 2>/dev/null; fi; exit 143' INT TERM
+    trap 'if [[ -n $child ]]; then kill "$child" 2>/dev/null; wait "$child"; fi; exit 143' INT TERM
     for ((i = w; i < ${#matrix[@]}; i += jobs)); do
       # shellcheck disable=SC2086
       run_one ${matrix[$i]} || echo "eval-briefs: run ${matrix[$i]} did not finish" >&2
